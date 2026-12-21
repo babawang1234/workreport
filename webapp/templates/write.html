@@ -1,17 +1,6 @@
 {% extends "base.html" %}
 {% block title %}写汇报 · 智报{% endblock %}
 {% block content %}
-{% if trial_mode and not settings.free_mode %}
-<section class="trial-banner">
-  <span class="trial-badge">免费试用</span>
-  <div>
-    <b>还可试用 {{ trial_left }} 次</b>
-    <small>试用生成的报告不会保存，也无法微调；激活兑换码后自动保存全部报告。</small>
-  </div>
-  <a class="btn ghost sm" href="/activate">去激活</a>
-</section>
-{% endif %}
-
 <section class="week-reminder hidden" id="week-reminder">
   <span class="week-dot"></span>
   <div>
@@ -32,10 +21,7 @@
     <span class="quota-pill">全站免费</span>
     <span class="muted small">无需注册，报告自动保存</span>
     {% elif info %}
-    <span class="quota-pill">{% if info.remaining < 0 %}剩余 无限 次{% else %}剩余 {{ info.remaining }} 次{% endif %}</span>
-    <span class="muted small">兑换码 {{ info.code }}</span>
-    {% else %}
-    <span class="quota-pill trial">试用剩 {{ trial_left }} 次</span>
+    <span class="quota-pill">{% if info.remaining < 0 %}无限次可用{% else %}剩余 {{ info.remaining }} 次{% endif %}</span>
     {% endif %}
   </div>
 </section>

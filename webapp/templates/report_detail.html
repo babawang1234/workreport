@@ -43,7 +43,7 @@
           <button type="button" class="btn ghost" id="edit-reset">撤销改动</button>
         </div>
         <div id="edit-status" class="status"></div>
-        <p class="muted small">标题和正文都能直接改，不扣次数；每次保存都会记入历史版本。</p>
+        <p class="muted small">标题和正文都能直接改，保存后自动记入历史版本。</p>
       </form>
     </section>
 
@@ -63,10 +63,10 @@
         </div>
         <button type="submit" class="btn primary block" id="refine-btn">应用修改</button>
         <div id="refine-status" class="status"></div>
-        <p class="muted small">微调不额外扣次数。</p>
+        <p class="muted small">微调不额外消耗，随时可改。</p>
       </form>
       {% else %}
-      <p class="muted">本份报告微调次数已达上限，建议先生成一份新报告。</p>
+      <p class="muted">本份报告的微调已达上限，建议新生成一份继续改。</p>
       {% endif %}
     </section>
 
