@@ -37,6 +37,11 @@
   - 白名单域名校验防 SSRF；飞书/钉钉支持加签；企业微信 markdown 超 4096 字节自动截断
   - Webhook 只存浏览器 localStorage，不落服务器；个人微信 / QQ 无官方接口，不做
 - 管理员测试账号：登录后台后访问 `/write`、`/reports` 自动按固定测试码（默认 `ADMIN-ZB2026`，可用 `TEST_CODE` 覆盖）计无限额度，报告可正常保存、查看、删除
+- 变现位（免费站的收入入口）：`promo_units` / `promo_clicks` 两张表，后台 `/zb-manage-2026/promo` 增删启停推广位并看曝光/点击/CTR
+  - 前台 `GET /api/promo?placement=write|home|report` 取该位置最多 3 条（按权重排），渲染到 `#promo-write` / `#promo-home` / `#promo-report`；点击统一走 `/go/{id}` 计点击后 302 跳转
+  - 位置可填 `write`（生成结果下方）、`report`（报告详情底部）、`home`（首页范文与 FAQ 之间）
+  - 广告联盟：设置环境变量 `ADSENSE_CLIENT=ca-pub-xxxx` 才会在写页/报告页注入 AdSense；不设则不出现任何广告占位
+  - 合规：页脚「隐私说明」→ `/privacy`；首次访问有同意条，只有选「全部允许」(`localStorage.zb_consent=all`) 才请求 `/api/promo`，否则不加载任何推广
 
 ## 待办（下一步，按优先级）
 
