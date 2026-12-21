@@ -42,6 +42,8 @@
   - 位置可填 `write`（生成结果下方）、`report`（报告详情底部）、`home`（首页范文与 FAQ 之间）
   - 广告联盟：设置环境变量 `ADSENSE_CLIENT=ca-pub-xxxx` 才会在写页/报告页注入 AdSense；不设则不出现任何广告占位
   - 合规：页脚「隐私说明」→ `/privacy`；首次访问有同意条，只有选「全部允许」(`localStorage.zb_consent=all`) 才请求 `/api/promo`，否则不加载任何推广
+- 赞赏：`/tip` 页展示 `assets/wechat_qr.png`、`assets/alipay_qr.png`（可用 `WECHAT_QR` / `ALIPAY_QR` 覆盖），页脚与首页页脚有「赞赏支持」低调入口
+  - 赞赏不换任何功能、站内不接触支付信息；`tip_events` 只记访问量，后台首页「赞赏页访问」显示总数与今日数
 
 ## 待办（下一步，按优先级）
 
