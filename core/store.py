@@ -993,7 +993,37 @@ def claim_stats() -> dict:
 
 
 # 内置模板商品：file_path 都在 private/products/ 下，不走公开静态目录
+# 排序思路：低价引流（AI 提示词）→ 组合包提客单 → 常规单件 → 高价单件赚利润
 SEED_PRODUCTS = (
+    {
+        "slug": "ai-prompt-pack",
+        "title": "AI 写作提示词包",
+        "summary": "周报、月报、总结、汇报口播、会议纪要各 2 条提示词，复制即用。",
+        "detail": "包含：周报提示词 2 条（碎片整理型、无素材型）。\n"
+        "包含：月报提示词 2 条（多份周报汇总型、目标对照型）。\n"
+        "包含：总结提示词 2 条（阶段总结型、复盘总结型）。\n"
+        "包含：汇报口播提示词 2 条（3 分钟汇报、一页纸汇报）。\n"
+        "包含：会议纪要提示词 2 条（讨论型会议、决策型会议）。\n"
+        "包含：占位符填写说明、迭代修改技巧与隐私注意事项。\n"
+        "格式：Word（.docx），可直接编辑。",
+        "price_cents": 690,
+        "file_path": "private/products/ai-prompt-pack.docx",
+        "sort": 50,
+    },
+    {
+        "slug": "all-packs",
+        "title": "全部模板合集",
+        "summary": "三份模板合成一份，比单买省 10 元（单买共 29.7 元），还多一段「怎么用」的顺序说明。",
+        "detail": "- 周报模板包核心内容：四模块骨架、4 个岗位关注点、开头结尾句式库、量化改法、提交前自查清单\n"
+        "- 述职报告模板包核心内容：述职结构、成绩/问题/规划写法、3 个方向范文片段、追问应答\n"
+        "- AI 写作提示词包核心内容：周报、月报、总结、口播、纪要各 2 条提示词，可直接复制\n"
+        "- 新增「怎么用这份文件」：三份内容的使用顺序、常见卡点与应对句式\n"
+        "- 价格：三份单买共 29.7 元，合集 19.9 元\n"
+        "- 格式：Word（.docx），下载后可直接编辑",
+        "price_cents": 1990,
+        "file_path": "private/products/all-packs.docx",
+        "sort": 40,
+    },
     {
         "slug": "weekly-report-pack",
         "title": "周报模板包",
@@ -1021,27 +1051,31 @@ SEED_PRODUCTS = (
         "sort": 20,
     },
     {
-        "slug": "ai-prompt-pack",
-        "title": "AI 写作提示词包",
-        "summary": "周报、月报、总结、汇报口播、会议纪要各 2 条提示词，复制即用。",
-        "detail": "包含：周报提示词 2 条（碎片整理型、无素材型）。\n"
-        "包含：月报提示词 2 条（多份周报汇总型、目标对照型）。\n"
-        "包含：总结提示词 2 条（阶段总结型、复盘总结型）。\n"
-        "包含：汇报口播提示词 2 条（3 分钟汇报、一页纸汇报）。\n"
-        "包含：会议纪要提示词 2 条（讨论型会议、决策型会议）。\n"
-        "包含：占位符填写说明、迭代修改技巧与隐私注意事项。\n"
-        "格式：Word（.docx），可直接编辑。",
-        "price_cents": 690,
-        "file_path": "private/products/ai-prompt-pack.docx",
+        "slug": "shuzhi-quantao",
+        "title": "述职答辩全套",
+        "summary": "述职报告骨架 + 12 页 PPT 大纲 + 20 个答辩问答 + 数据表述模板，四合一，两小时能交稿。",
+        "detail": "- 述职报告骨架：一页结论 + 四段主体 + 收尾表态，附段落写作要点与字数控制\n"
+        "- 一段完整范文：技术岗年度述职全文，可直接替换成自己的事实\n"
+        "- 述职 PPT 12 页大纲：每页标题 + 要点，照着排就能用\n"
+        "- 晋升答辩 20 个高频问题与答法：Q/A 形式，每题给应答思路\n"
+        "- 数据表述模板：把「完成了项目」写成带数字的成绩，含四类改法与提交前自查清单\n"
+        "- 格式：Word（.docx），下载后可直接编辑",
+        "price_cents": 3900,
+        "file_path": "private/products/shuzhi-quantao.docx",
         "sort": 10,
     },
 )
 
 
 def seed_products() -> None:
-    """写入内置模板商品：按 slug 幂等，已存在就跳过，可重复调用。"""
+    """写入内置模板商品：按 slug 幂等，可重复调用。
+
+    已存在的商品只同步排序，不覆盖价格——后台改过的价格重启后必须保留。
+    """
     for item in SEED_PRODUCTS:
-        if get_product(item["slug"]):
+        row = get_product(item["slug"])
+        if row:
+            update_product(row["id"], sort=item["sort"])
             continue
         create_product(**item)
 

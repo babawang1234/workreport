@@ -26,20 +26,35 @@
 </section>
 
 <div class="grid reveal">
-  <section class="card">
-    <h2 class="card-title">包含什么</h2>
-    <ul class="tip-list">
-      {% for line in detail_lines %}
-      <li>{{ line }}</li>
+  <div class="stack">
+    <section class="card">
+      <h2 class="card-title">这份文件里有什么</h2>
+      {% for b in detail_blocks %}
+      {% if b.type == 'li' %}
+      {% if loop.first or loop.previtem.type != 'li' %}<ul class="tip-list">{% endif %}
+      <li>{{ b.text }}</li>
+      {% if loop.last or loop.nextitem.type != 'li' %}</ul>{% endif %}
+      {% else %}
+      <p class="muted">{{ b.text }}</p>
+      {% endif %}
       {% endfor %}
-    </ul>
-    <p class="muted small">这是一份少花时间的成品文件，不是站内功能。写周报的工具一直免费，不买模板也不影响任何使用。</p>
-  </section>
+      <p class="muted small">这是一份少花时间的成品文件，不是站内功能。写汇报的工具一直免费，不买模板也不影响任何使用。</p>
+    </section>
+
+    <section class="card">
+      <h2 class="card-title">适合谁 / 不适合谁</h2>
+      <ul class="tip-list">
+        <li><b>适合</b>{{ fit_for }}</li>
+        <li><b>不适合</b>{{ not_for }}</li>
+      </ul>
+    </section>
+  </div>
 
   <section class="stack">
     <div class="card store-buy">
       <h2 class="card-title">价格</h2>
       <div class="store-price lg">¥{{ '%.2f'|format(product.price_cents / 100) }}</div>
+      {% if price_note %}<p class="muted small">{{ price_note }}</p>{% endif %}
       <p class="muted small">一次付款，领取后可重复下载 · 已有 {{ product.claims }} 人领取</p>
     </div>
 
@@ -73,6 +88,8 @@
     </form>
   </section>
 </div>
+
+<p class="muted small">文件为 Word 格式，下载后可直接改；付款自愿，工具本身永久免费</p>
 
 <script>
 (function () {

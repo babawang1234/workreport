@@ -1438,6 +1438,46 @@ def _product_or_404(slug: str) -> dict:
     return product
 
 
+def _detail_blocks(detail: str) -> list[dict]:
+    """把 detail 拆成模板好渲染的块：以「- 」或「· 」开头的行算列表项，其余算段落。"""
+    blocks: list[dict] = []
+    for raw in (detail or "").splitlines():
+        line = raw.strip()
+        if not line:
+            continue
+        if line.startswith(("- ", "· ")):
+            blocks.append({"type": "li", "text": line[2:].strip()})
+        else:
+            blocks.append({"type": "p", "text": line})
+    return blocks
+
+
+# 商品详情页的转化文案：价格锚点 + 适合/不适合，按 slug 配置，未配置的走通用兜底
+_PRODUCT_NOTES = {
+    "all-packs": "单买三份共 29.7 元",
+    "shuzhi-quantao": "含 12 页 PPT 大纲与 20 个答辩问题",
+}
+_PRODUCT_AUDIENCE = {
+    "ai-prompt-pack": ("已经在用 AI 写汇报，只是缺好提示词的人", "完全不用 AI、只想直接抄范文的人"),
+    "all-packs": ("周报、述职、AI 写作三件事都要用，想一次买齐的人", "只缺其中一份、平时只写周报的人"),
+    "weekly-report-pack": ("每周都要交周报，想省下措辞和结构时间的人", "不写周报，或已有自己成熟模板的人"),
+    "shuzhi-pack": ("近期要述职，需要结构和范文打底的人", "短期没有述职安排，只想随便看看的人"),
+    "shuzhi-quantao": ("马上要述职或晋升答辩，PPT 和问答得一起准备的人", "离述职还早，只想先了解结构的人"),
+}
+_AUDIENCE_FALLBACK = ("想省下写汇报时间、需要一份现成结构的人", "完全不需要写汇报的人")
+
+
+def _product_extras(product: dict) -> dict:
+    slug = product.get("slug") or ""
+    fit_for, not_for = _PRODUCT_AUDIENCE.get(slug, _AUDIENCE_FALLBACK)
+    return {
+        "detail_blocks": _detail_blocks(product.get("detail") or ""),
+        "price_note": _PRODUCT_NOTES.get(slug, ""),
+        "fit_for": fit_for,
+        "not_for": not_for,
+    }
+
+
 @app.get("/store", response_class=HTMLResponse)
 def store_page(request: Request):
     """模板商店：卖的是成品模板文件，站内写作功能永久免费。"""
@@ -1462,7 +1502,6 @@ def store_item_page(request: Request, slug: str):
             {"product": None, "slug": slug},
             status_code=404,
         )
-    detail_lines = [line.strip() for line in (product.get("detail") or "").splitlines() if line.strip()]
     return _page(
         info,
         request,
@@ -1470,7 +1509,7 @@ def store_item_page(request: Request, slug: str):
         "store_item.html",
         {
             "product": product,
-            "detail_lines": detail_lines,
+            **_product_extras(product),
             # 收款码只给「有没有」，图片地址不写进 HTML，点击后才按需取
             "has_wechat_qr": bool(settings.wechat_qr),
             "has_alipay_qr": bool(settings.alipay_qr),
