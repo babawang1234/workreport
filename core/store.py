@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+import hashlib
+import hmac
 import json
+import re
 import secrets
 import string
 from dataclasses import dataclass
@@ -57,6 +60,16 @@ CREATE TABLE IF NOT EXISTS reports (
     versions    TEXT NOT NULL DEFAULT '[]',
     created_at  TEXT NOT NULL,
     updated_at  TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS users (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    username      TEXT    NOT NULL UNIQUE,
+    password_hash TEXT    NOT NULL,
+    salt          TEXT    NOT NULL,
+    created_at    TEXT    NOT NULL,
+    last_login_at TEXT,
+    active        INTEGER NOT NULL DEFAULT 1,
+    note          TEXT    NOT NULL DEFAULT ''
 );
 CREATE TABLE IF NOT EXISTS trials (
     visitor     TEXT PRIMARY KEY,
@@ -132,6 +145,7 @@ CREATE INDEX IF NOT EXISTS idx_sessions_code ON sessions(code);
 CREATE INDEX IF NOT EXISTS idx_reports_code ON reports(code);
 CREATE INDEX IF NOT EXISTS idx_orders_status ON orders(status);
 CREATE INDEX IF NOT EXISTS idx_usage_events_ts ON usage_events(ts);
+CREATE INDEX IF NOT EXISTS idx_users_username ON users(username);
 """
 
 _CODE_ALPHABET = string.ascii_uppercase + string.digits
@@ -634,6 +648,147 @@ def delete_report(report_id: int, code: str) -> bool:
     with _conn() as conn:
         cur = conn.execute("DELETE FROM reports WHERE id = ? AND code = ?", (report_id, code))
     return cur.rowcount > 0
+
+
+# ------------------------------------------------------------------ 账号（用户名 + 密码）
+# 一个账号就是一个永久无限次的兑换码 U-<id>，报告仍然按 code 归属，
+# 所以登录后沿用既有 reports / list_reports 逻辑即可跨设备同步。
+_USERNAME_RE = re.compile(r"^[a-z0-9_]{3,20}$")
+_PBKDF2_ROUNDS = 120000
+_RESET_ALPHABET = string.ascii_letters + string.digits
+
+
+def hash_password(password: str, salt: str | None = None) -> tuple[str, str]:
+    """返回 (hash_hex, salt_hex)。盐不传则随机生成，只存哈希不存明文。"""
+    salt = salt or secrets.token_hex(16)
+    digest = hashlib.pbkdf2_hmac(
+        "sha256", (password or "").encode("utf-8"), bytes.fromhex(salt), _PBKDF2_ROUNDS
+    )
+    return digest.hex(), salt
+
+
+def _norm_username(username: str) -> str:
+    return (username or "").strip().lower()
+
+
+def get_user(uid: int) -> dict | None:
+    try:
+        uid = int(uid)
+    except (TypeError, ValueError):
+        return None
+    with _conn() as conn:
+        row = conn.execute("SELECT * FROM users WHERE id = ?", (uid,)).fetchone()
+    return dict(row) if row else None
+
+
+def get_user_by_name(username: str) -> dict | None:
+    name = _norm_username(username)
+    if not name:
+        return None
+    with _conn() as conn:
+        row = conn.execute("SELECT * FROM users WHERE username = ?", (name,)).fetchone()
+    return dict(row) if row else None
+
+
+def create_user(username: str, password: str) -> tuple[bool, str, dict | None]:
+    """注册账号。返回 (是否成功, 提示文案, 用户信息)；用户名统一小写存储。"""
+    name = _norm_username(username)
+    if not _USERNAME_RE.match(name):
+        return False, "用户名需 3-20 位，只能用字母、数字和下划线", None
+    if len(password or "") < 6:
+        return False, "密码至少 6 位", None
+    if get_user_by_name(name):
+        return False, "该用户名已被注册，换一个再试", None
+    pwd_hash, salt = hash_password(password)
+    try:
+        with _conn() as conn:
+            uid = conn.insert(
+                "INSERT INTO users (username, password_hash, salt, created_at, last_login_at, active, note)"
+                " VALUES (?,?,?,?,?,1,'')",
+                (name, pwd_hash, salt, _now(), None),
+            )
+    except Exception:
+        # 并发注册同名时唯一约束兜底
+        if get_user_by_name(name):
+            return False, "该用户名已被注册，换一个再试", None
+        raise
+    _log(None, "register", name)
+    return True, "注册成功", get_user(uid)
+
+
+def verify_user(username: str, password: str) -> dict | None:
+    """校验账号密码，通过则更新最近登录时间；被禁用的账号一律不通过。"""
+    name = _norm_username(username)
+    if not name or not password:
+        return None
+    with _conn() as conn:
+        row = conn.execute("SELECT * FROM users WHERE username = ?", (name,)).fetchone()
+    if not row or not int(row["active"]):
+        return None
+    calc, _salt = hash_password(password, row["salt"])
+    if not hmac.compare_digest(calc, row["password_hash"]):
+        return None
+    now = _now()
+    with _conn() as conn:
+        conn.execute("UPDATE users SET last_login_at = ? WHERE id = ?", (now, int(row["id"])))
+    _log(None, "login", name)
+    user = dict(row)
+    user["last_login_at"] = now
+    return user
+
+
+def list_users(limit: int = 200) -> list[dict]:
+    """后台用户列表：不返回密码哈希与盐。"""
+    with _conn() as conn:
+        rows = conn.execute(
+            "SELECT id, username, created_at, last_login_at, active, note FROM users"
+            " ORDER BY id DESC LIMIT ?",
+            (max(1, int(limit)),),
+        ).fetchall()
+    return [dict(r) for r in rows]
+
+
+def set_user_active(uid: int, active: bool) -> bool:
+    with _conn() as conn:
+        cur = conn.execute(
+            "UPDATE users SET active = ? WHERE id = ?", (1 if active else 0, int(uid))
+        )
+    _log(None, "user_enable" if active else "user_disable", str(uid))
+    return cur.rowcount > 0
+
+
+def reset_user_password(uid: int) -> str:
+    """重置为 8 位随机密码，返回明文一次供后台展示；用户不存在返回空串。"""
+    if not get_user(uid):
+        return ""
+    password = "".join(secrets.choice(_RESET_ALPHABET) for _ in range(8))
+    pwd_hash, salt = hash_password(password)
+    with _conn() as conn:
+        conn.execute(
+            "UPDATE users SET password_hash = ?, salt = ? WHERE id = ?", (pwd_hash, salt, int(uid))
+        )
+    _log(None, "reset_password", str(uid))
+    return password
+
+
+def count_user_reports(code: str) -> int:
+    with _conn() as conn:
+        row = conn.execute("SELECT COUNT(*) AS c FROM reports WHERE code = ?", (code,)).fetchone()
+    return int((row or {}).get("c") or 0)
+
+
+def migrate_reports(from_code: str, to_code: str) -> int:
+    """把某个 code 下的报告整体改挂到另一个 code（注册时并入新账号），返回迁移条数。"""
+    src = (from_code or "").strip()
+    dst = (to_code or "").strip()
+    if not src or not dst or src == dst:
+        return 0
+    with _conn() as conn:
+        cur = conn.execute("UPDATE reports SET code = ? WHERE code = ?", (dst, src))
+        moved = int(cur.rowcount or 0)
+    if moved:
+        _log(dst, "migrate_reports", f"{src} -> {dst}，共 {moved} 份")
+    return moved
 
 
 # ------------------------------------------------------------------ 渠道与用量（内部账单，C 端不展示）

@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block title %}登录 · 智报{% endblock %}
+{% block description %}登录智报账号，报告跟着账号走，换设备也能看到同一份汇报。全站免费。{% endblock %}
+{% block content %}
+<section class="page-head">
+  <div>
+    <span class="eyebrow">Sign in</span>
+    <h1>登录</h1>
+    <p class="muted">登录后报告跟着账号走，换台电脑或手机也能打开同一份报告。</p>
+  </div>
+</section>
+
+<section class="card admin-login reveal">
+  <h2 class="card-title">用户名 + 密码</h2>
+  {% if err %}<div class="alert err">{{ err }}</div>{% endif %}
+  <form method="post" action="/login" class="stack">
+    <label class="field">
+      <span>用户名</span>
+      <input type="text" name="username" value="{{ username }}" placeholder="3-20 位字母、数字或下划线" required autocomplete="username">
+    </label>
+    <label class="field">
+      <span>密码</span>
+      <input type="password" name="password" placeholder="至少 6 位" required autocomplete="current-password">
+    </label>
+    <button type="submit" class="btn primary block lg">登录</button>
+  </form>
+  <p class="muted small">还没有账号？<a href="/register">免费注册</a>，注册不收费，全站免费。</p>
+  <p class="muted small">不登录也能继续用，报告会保存在当前浏览器里。</p>
+</section>
+{% endblock %}

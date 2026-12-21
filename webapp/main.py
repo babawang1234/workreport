@@ -73,6 +73,11 @@ _ASR_WINDOW = 3600
 _ASR_LIMIT = 60
 _ASR_HITS: dict[str, list[float]] = {}
 
+# 登录失败限流：同一 IP 10 分钟内最多 5 次失败
+_LOGIN_WINDOW = 600
+_LOGIN_LIMIT = 5
+_LOGIN_HITS: dict[str, list[float]] = {}
+
 store.init_db()
 store.seed_products()
 
@@ -104,8 +109,15 @@ async def ensure_visitor(request: Request, call_next):
     request.state.visitor = visitor
 
     # 全站免费：没有会话 cookie 的访客直接用浏览器标识开一个无限次账号
+    # 登录/注册页不自动发访客会话，否则会覆盖刚下发的账号 cookie
     free_token = ""
-    if settings.free_mode and not request.cookies.get(COOKIE_NAME) and not _admin_authed(request):
+    skip_free = request.url.path in ("/register", "/login")
+    if (
+        settings.free_mode
+        and not skip_free
+        and not request.cookies.get(COOKIE_NAME)
+        and not _admin_authed(request)
+    ):
         code = "FREE-" + visitor[:10].upper()
         token = "free_" + visitor
         try:
@@ -142,6 +154,27 @@ def _visitor(request: Request) -> str:
     return getattr(request.state, "visitor", "") or request.cookies.get(VISITOR_COOKIE, "")
 
 
+def _account_code(info: dict | None) -> str:
+    """登录账号的 code 形如 U-<user_id>；免费访客（FREE-）返回空串。"""
+    code = (info or {}).get("code") or ""
+    return code if code.startswith("U-") else ""
+
+
+def _account_of(info: dict | None) -> dict | None:
+    """当前登录账号的公开信息（不含密码哈希与盐），供模板显示用户名。"""
+    code = _account_code(info)
+    if not code:
+        return None
+    try:
+        uid = int(code[2:])
+    except ValueError:
+        return None
+    user = store.get_user(uid)
+    if not user:
+        return None
+    return {"id": int(user["id"]), "username": user["username"]}
+
+
 def _session(request: Request) -> tuple[dict | None, str | None]:
     token = request.cookies.get(COOKIE_NAME) or getattr(request.state, "free_token", "")
     if not token:
@@ -175,6 +208,7 @@ def _page(info: dict, request: Request, active: str, template: str, context: dic
     data = {
         "request": request,
         "info": info,
+        "account": _account_of(info),
         "active": active,
         "settings": settings,
         "site_url": (settings.site_url or "").rstrip("/"),
@@ -383,6 +417,133 @@ def activate_submit():
 @app.get("/logout")
 def logout():
     response = RedirectResponse("/activate", status_code=303)
+    response.delete_cookie(COOKIE_NAME, path="/")
+    return response
+
+
+# ------------------------------------------------------------------ 账号：注册 / 登录 / 退出
+def _account_code_of(uid: int) -> str:
+    return f"U-{int(uid)}"
+
+
+def _login_cookie(response: Response, token: str) -> None:
+    response.set_cookie(
+        COOKIE_NAME, token, max_age=COOKIE_MAX_AGE, httponly=True, samesite="lax", path="/"
+    )
+
+
+def _login_fail_hits(ip: str) -> list[float]:
+    now_ts = time.time()
+    hits = [t for t in _LOGIN_HITS.get(ip, []) if now_ts - t < _LOGIN_WINDOW]
+    if hits:
+        _LOGIN_HITS[ip] = hits
+    else:
+        _LOGIN_HITS.pop(ip, None)
+    return hits
+
+
+@app.get("/register", response_class=HTMLResponse)
+def register_page(request: Request):
+    info, _token = _session(request)
+    if _account_code(info):
+        return RedirectResponse("/reports", status_code=303)
+    return _page(info, request, "", "register.html", {"username": ""})
+
+
+@app.post("/register", response_class=HTMLResponse)
+def register_submit(
+    request: Request,
+    username: str = Form(""),
+    password: str = Form(""),
+    password2: str = Form(""),
+):
+    info, token = _session(request)
+    if _account_code(info):
+        return RedirectResponse("/reports", status_code=303)
+
+    entered = (username or "").strip()
+    if password != password2:
+        return _page(
+            info, request, "", "register.html",
+            {"username": entered, "err": "两次输入的密码不一致"}, status_code=200,
+        )
+
+    ok, msg, user = store.create_user(entered, password or "")
+    if not ok or not user:
+        return _page(
+            info, request, "", "register.html", {"username": entered, "err": msg}, status_code=200
+        )
+
+    code = _account_code_of(user["id"])
+    store.ensure_code(code, -1, "注册账号")
+    new_token = secrets.token_urlsafe(18)
+    if not store.activate(code, new_token).ok:
+        return _page(
+            info, request, "", "register.html",
+            {"username": entered, "err": "账号已创建，但登录状态初始化失败，请直接登录"}, status_code=200,
+        )
+
+    # 把当前浏览器已有的访客报告并入新账号：报告只改归属，不复制不覆盖
+    guest = store.session_info(token) if token else None
+    if guest:
+        store.migrate_reports(guest["code"], code)
+
+    response = RedirectResponse("/reports", status_code=303)
+    _login_cookie(response, new_token)
+    return response
+
+
+@app.get("/login", response_class=HTMLResponse)
+def login_page(request: Request):
+    info, _token = _session(request)
+    if _account_code(info):
+        return RedirectResponse("/reports", status_code=303)
+    return _page(info, request, "", "login.html", {"username": ""})
+
+
+@app.post("/login", response_class=HTMLResponse)
+def login_submit(request: Request, username: str = Form(""), password: str = Form("")):
+    info, _token = _session(request)
+    if _account_code(info):
+        return RedirectResponse("/reports", status_code=303)
+
+    ip = _client_ip(request)
+    entered = (username or "").strip()
+    hits = _login_fail_hits(ip)
+    if len(hits) >= _LOGIN_LIMIT:
+        return _page(
+            info, request, "", "login.html",
+            {"username": entered, "err": "尝试次数过多，请 10 分钟后再试"}, status_code=429,
+        )
+
+    user = store.verify_user(entered, password or "")
+    if not user:
+        # 失败文案统一，不区分用户名不存在还是密码错
+        hits.append(time.time())
+        _LOGIN_HITS[ip] = hits
+        return _page(
+            info, request, "", "login.html",
+            {"username": entered, "err": "用户名或密码不正确"}, status_code=200,
+        )
+
+    _LOGIN_HITS.pop(ip, None)
+    code = _account_code_of(user["id"])
+    store.ensure_code(code, -1, "注册账号")
+    token = secrets.token_urlsafe(18)
+    if not store.activate(code, token).ok:
+        return _page(
+            info, request, "", "login.html",
+            {"username": entered, "err": "登录状态初始化失败，请稍后再试"}, status_code=200,
+        )
+
+    response = RedirectResponse("/reports", status_code=303)
+    _login_cookie(response, token)
+    return response
+
+
+@app.post("/logout")
+def logout_submit():
+    response = RedirectResponse("/", status_code=303)
     response.delete_cookie(COOKIE_NAME, path="/")
     return response
 
@@ -1607,6 +1768,69 @@ def admin_product_toggle(pid: int, request: Request):
     active = not bool(product.get("active"))
     store.update_product(pid, active=active)
     return _admin_products_redirect(f"已{'上架' if active else '下架'}「{product.get('title') or ''}」")
+
+
+# ------------------------------------------------------------------ 后台：注册用户
+def _admin_users_snapshot(limit: int = 200) -> list[dict]:
+    users = store.list_users(limit)
+    for user in users:
+        user["code"] = _account_code_of(user["id"])
+        user["reports"] = store.count_user_reports(user["code"])
+    return users
+
+
+def _admin_users_redirect(tip: str = "", newpwd: str = "", ok: bool = True) -> RedirectResponse:
+    parts: list[str] = []
+    if newpwd:
+        parts.append("newpwd=" + quote(newpwd))
+    if tip:
+        parts.append(("ok=" if ok else "err=") + quote(tip))
+    url = ADMIN_BASE + "/users" + (("?" + "&".join(parts)) if parts else "")
+    return RedirectResponse(url, status_code=303)
+
+
+@app.get(ADMIN_BASE + "/users", response_class=HTMLResponse)
+def admin_users_page(request: Request, newpwd: str = "", ok: str = "", err: str = ""):
+    authed = _admin_authed(request)
+    return _page(
+        None,
+        request,
+        "",
+        "admin_users.html",
+        {
+            "authed": authed,
+            "users": _admin_users_snapshot() if authed else [],
+            "newpwd": newpwd,
+            "ok": ok,
+            "err": err,
+            "admin_base": ADMIN_BASE,
+        },
+    )
+
+
+@app.post(ADMIN_BASE + "/users/{uid}/toggle")
+def admin_user_toggle(uid: int, request: Request):
+    if not _admin_authed(request):
+        return RedirectResponse(ADMIN_BASE, status_code=303)
+    user = store.get_user(uid)
+    if not user:
+        return _admin_users_redirect("用户不存在", ok=False)
+    active = not bool(int(user["active"]))
+    store.set_user_active(uid, active)
+    return _admin_users_redirect(f"已{'启用' if active else '禁用'}「{user['username']}」")
+
+
+@app.post(ADMIN_BASE + "/users/{uid}/reset")
+def admin_user_reset(uid: int, request: Request):
+    if not _admin_authed(request):
+        return RedirectResponse(ADMIN_BASE, status_code=303)
+    user = store.get_user(uid)
+    if not user:
+        return _admin_users_redirect("用户不存在", ok=False)
+    newpwd = store.reset_user_password(uid)
+    if not newpwd:
+        return _admin_users_redirect("重置失败，请稍后再试", ok=False)
+    return _admin_users_redirect(f"已重置「{user['username']}」的密码", newpwd=newpwd)
 
 
 

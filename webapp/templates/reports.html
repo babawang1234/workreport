@@ -1,16 +1,21 @@
 {% extends "base.html" %}
 {% block title %}我的报告 · 智报{% endblock %}
 {% block content %}
+{% set is_account = info and info.code and info.code.startswith('U-') %}
 <section class="page-head">
   <div>
     <h1>我的报告</h1>
-    <p class="muted">全站免费 · 报告自动保存在当前浏览器</p>
+    <p class="muted">{% if is_account %}报告已保存在你的账号里，换设备登录也能看到{% else %}报告自动保存，全站免费{% endif %}</p>
   </div>
   <div class="page-head-side">
     <span class="quota-pill">{% if settings.free_mode %}全站免费{% elif info.remaining < 0 %}剩余 无限 次{% else %}剩余 {{ info.remaining }} 次{% endif %}</span>
     <a class="btn primary sm" href="/write">写新汇报</a>
   </div>
 </section>
+
+{% if not is_account %}
+<div class="alert warn">报告保存在当前浏览器，<a href="/register">注册账号</a>可跨设备查看。</div>
+{% endif %}
 
 {% if total >= 2 %}
 <section class="card agg-card">
