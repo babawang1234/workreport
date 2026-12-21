@@ -97,6 +97,7 @@ class Settings:
     vision_base_url: str
     vision_model: str
     free_mode: bool
+    adsense_client: str
 
 
 @lru_cache(maxsize=1)
@@ -131,6 +132,7 @@ def get_settings() -> Settings:
         vision_base_url=_secret("VISION_BASE_URL", "https://open.bigmodel.cn/api/paas/v4"),
         vision_model=_secret("VISION_MODEL", "glm-4v-flash"),
         free_mode=_as_bool(_secret("FREE_MODE", "1"), True),
+        adsense_client=_secret("ADSENSE_CLIENT"),
     )
 
 

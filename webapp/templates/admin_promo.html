@@ -1,0 +1,140 @@
+{% extends "base.html" %}
+{% block title %}推广位 · 智报后台{% endblock %}
+{% block content %}
+<section class="page-head reveal">
+  <div>
+    <span class="eyebrow">Admin</span>
+    <h1>推广位管理</h1>
+    <p class="muted">配置站内广告 / 推广位：填好标题、链接和展示位置即可，用户同意广告后按权重展示，点击自动统计。</p>
+  </div>
+  <div class="page-head-side">
+    <a class="btn ghost sm" href="{{ admin_base }}">订单确认台</a>
+    {% if authed %}
+    <a class="btn ghost sm" href="{{ admin_base }}/logout">退出后台</a>
+    {% endif %}
+  </div>
+</section>
+
+{% if not authed %}
+<section class="card admin-login reveal">
+  <h2 class="card-title">管理员登录</h2>
+  {% if err %}<div class="alert err">{{ err }}</div>{% endif %}
+  <form method="post" action="{{ admin_base }}/login" class="stack" autocomplete="off">
+    <label class="field">
+      <span>用户名</span>
+      <input type="text" name="username" placeholder="admin" required>
+    </label>
+    <label class="field">
+      <span>密码</span>
+      <input type="password" name="password" placeholder="后台密码" required>
+    </label>
+    <button type="submit" class="btn primary block lg">登录后台</button>
+  </form>
+  <p class="muted small">账号密码来自部署环境的 ADMIN_USER / ADMIN_PASSWORD，可在 .env 中修改后重新部署。</p>
+</section>
+{% else %}
+
+{% if ok %}<div class="alert ok">{{ ok }}</div>{% endif %}
+{% if err %}<div class="alert err">{{ err }}</div>{% endif %}
+
+<section class="card reveal">
+  <h2 class="card-title">新建推广位</h2>
+  <form method="post" action="{{ admin_base }}/promo/create" class="stack" autocomplete="off">
+    <div class="grid-2">
+      <label class="field">
+        <span>标题</span>
+        <input type="text" name="title" maxlength="80" placeholder="例如：三分钟看完本周汇报模板" required>
+      </label>
+      <label class="field">
+        <span>标签</span>
+        <input type="text" name="label" maxlength="20" value="推广" placeholder="推广">
+      </label>
+    </div>
+    <label class="field">
+      <span>描述（选填）</span>
+      <input type="text" name="description" maxlength="200" placeholder="一句话说明，展示在标题下方">
+    </label>
+    <label class="field">
+      <span>链接（必须以 http:// 或 https:// 开头）</span>
+      <input type="url" name="url" maxlength="500" placeholder="https://example.com/page" required>
+    </label>
+    <div class="grid-2">
+      <label class="field">
+        <span>展示位置</span>
+        <select name="placement">
+          {% for p in placements %}
+          <option value="{{ p }}" {{ 'selected' if p == 'write' else '' }}>{{ p }}</option>
+          {% endfor %}
+        </select>
+      </label>
+      <label class="field">
+        <span>权重（越大越靠前）</span>
+        <input type="number" name="weight" min="1" max="1000" value="10">
+      </label>
+    </div>
+    <button type="submit" class="btn primary block">创建推广位</button>
+    <p class="muted small">位置说明：write = 写汇报右侧，report = 报告详情正文底部，home = 首页。用户未同意广告（「仅必要」）时任何推广位都不展示。</p>
+  </form>
+</section>
+
+<section class="card reveal">
+  <div class="admin-table-head">
+    <h2 class="card-title">全部推广位（{{ units | length }}）</h2>
+    <span class="muted small">CTR = 点击 / 曝光，仅作整体效果参考</span>
+  </div>
+  <div class="admin-table-wrap">
+    <table class="admin-table">
+      <thead>
+        <tr>
+          <th>标题</th>
+          <th>位置</th>
+          <th>标签</th>
+          <th>权重</th>
+          <th>曝光</th>
+          <th>点击</th>
+          <th>CTR</th>
+          <th>状态</th>
+          <th>操作</th>
+        </tr>
+      </thead>
+      <tbody>
+      {% for u in units %}
+        <tr class="{{ 'paid' if u.active else '' }}">
+          <td>
+            <b>{{ u.title }}</b>
+            <div class="muted small">{{ u.url }}</div>
+          </td>
+          <td class="mono">{{ u.placement }}</td>
+          <td>{{ u.label }}</td>
+          <td class="mono">{{ u.weight }}</td>
+          <td class="mono">{{ u.impressions }}</td>
+          <td class="mono">{{ u.clicks }}</td>
+          <td class="mono">{{ '%.1f'|format(u.ctr) }}%</td>
+          <td>
+            {% if u.active %}
+              <span class="admin-badge paid">展示中</span>
+            {% else %}
+              <span class="admin-badge pending">已停用</span>
+            {% endif %}
+          </td>
+          <td>
+            <div class="quick-actions">
+              <form method="post" action="{{ admin_base }}/promo/{{ u.id }}/toggle" class="admin-confirm">
+                <button type="submit" class="btn ghost sm">{{ '停用' if u.active else '启用' }}</button>
+              </form>
+              <form method="post" action="{{ admin_base }}/promo/{{ u.id }}/delete" class="admin-confirm" onsubmit="return confirm('确定删除这个推广位吗？');">
+                <button type="submit" class="btn sm danger">删除</button>
+              </form>
+            </div>
+          </td>
+        </tr>
+      {% endfor %}
+      {% if not units %}
+        <tr><td colspan="9" class="muted small">还没有推广位。新建后会立刻出现在对应位置（用户同意广告后可见）。</td></tr>
+      {% endif %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endif %}
+{% endblock %}

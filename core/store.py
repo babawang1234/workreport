@@ -64,9 +64,45 @@ CREATE TABLE IF NOT EXISTS trials (
     created_at  TEXT NOT NULL,
     last_at     TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS tenants (
+    id          TEXT PRIMARY KEY,
+    name        TEXT NOT NULL,
+    contact     TEXT NOT NULL DEFAULT '',
+    price_cents INTEGER NOT NULL DEFAULT 5,
+    note        TEXT NOT NULL DEFAULT '',
+    active      INTEGER NOT NULL DEFAULT 1,
+    created_at  TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS usage_events (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    tenant      TEXT NOT NULL,
+    action      TEXT NOT NULL,
+    cost_cents  INTEGER NOT NULL DEFAULT 0,
+    ts          TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS promo_units (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    title       TEXT NOT NULL,
+    description TEXT NOT NULL DEFAULT '',
+    url         TEXT NOT NULL,
+    label       TEXT NOT NULL DEFAULT '推广',
+    placement   TEXT NOT NULL DEFAULT 'write',
+    weight      INTEGER NOT NULL DEFAULT 10,
+    active      INTEGER NOT NULL DEFAULT 1,
+    impressions INTEGER NOT NULL DEFAULT 0,
+    clicks      INTEGER NOT NULL DEFAULT 0,
+    created_at  TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS promo_clicks (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    unit_id    INTEGER NOT NULL,
+    placement  TEXT NOT NULL DEFAULT '',
+    ts         TEXT NOT NULL
+);
 CREATE INDEX IF NOT EXISTS idx_sessions_code ON sessions(code);
 CREATE INDEX IF NOT EXISTS idx_reports_code ON reports(code);
 CREATE INDEX IF NOT EXISTS idx_orders_status ON orders(status);
+CREATE INDEX IF NOT EXISTS idx_usage_events_ts ON usage_events(ts);
 """
 
 _CODE_ALPHABET = string.ascii_uppercase + string.digits
@@ -569,3 +605,230 @@ def delete_report(report_id: int, code: str) -> bool:
     with _conn() as conn:
         cur = conn.execute("DELETE FROM reports WHERE id = ? AND code = ?", (report_id, code))
     return cur.rowcount > 0
+
+
+# ------------------------------------------------------------------ 渠道与用量（内部账单，C 端不展示）
+def _tenant_id(raw: str) -> str:
+    """渠道 ID 规范化：小写，只留字母数字和 -_，最长 32 字符。"""
+    keep = "".join(c for c in (raw or "").strip().lower() if c.isascii() and (c.isalnum() or c in "-_"))
+    return keep[:32]
+
+
+def upsert_tenant(
+    tenant_id: str, name: str, contact: str = "", price_cents: int = 5, note: str = ""
+) -> str:
+    """新建或更新渠道，返回规范化后的渠道 ID（无效 ID 返回空串）。"""
+    tid = _tenant_id(tenant_id)
+    if not tid:
+        return ""
+    name = (name or "").strip()[:60] or tid
+    contact = (contact or "").strip()[:80]
+    note = (note or "").strip()[:200]
+    try:
+        price = max(0, int(price_cents))
+    except (TypeError, ValueError):
+        price = 5
+    with _conn() as conn:
+        row = conn.execute("SELECT 1 FROM tenants WHERE id = ?", (tid,)).fetchone()
+        if row:
+            conn.execute(
+                "UPDATE tenants SET name = ?, contact = ?, price_cents = ?, note = ? WHERE id = ?",
+                (name, contact, price, note, tid),
+            )
+        else:
+            conn.execute(
+                "INSERT INTO tenants (id, name, contact, price_cents, note, active, created_at)"
+                " VALUES (?,?,?,?,?,1,?)",
+                (tid, name, contact, price, note, _now()),
+            )
+    return tid
+
+
+def get_tenant(tenant_id: str) -> dict | None:
+    tid = _tenant_id(tenant_id)
+    if not tid:
+        return None
+    with _conn() as conn:
+        row = conn.execute("SELECT * FROM tenants WHERE id = ?", (tid,)).fetchone()
+    return dict(row) if row else None
+
+
+def list_tenants() -> list[dict]:
+    with _conn() as conn:
+        rows = conn.execute("SELECT * FROM tenants ORDER BY created_at DESC").fetchall()
+    return [dict(r) for r in rows]
+
+
+def set_tenant_active(tenant_id: str, active: bool) -> bool:
+    tid = _tenant_id(tenant_id)
+    if not tid:
+        return False
+    with _conn() as conn:
+        cur = conn.execute("UPDATE tenants SET active = ? WHERE id = ?", (1 if active else 0, tid))
+    return cur.rowcount > 0
+
+
+def record_usage(tenant: str, action: str, cost_cents: int = 0) -> None:
+    """记一条用量事件（成功生成报告后调用）。"""
+    tid = _tenant_id(tenant) or "direct"
+    try:
+        cost = max(0, int(cost_cents))
+    except (TypeError, ValueError):
+        cost = 0
+    with _conn() as conn:
+        conn.execute(
+            "INSERT INTO usage_events (tenant, action, cost_cents, ts) VALUES (?,?,?,?)",
+            (tid, (action or "generate")[:32], cost, _now()),
+        )
+
+
+def _month_bounds(month: str) -> tuple[str, str, str]:
+    """把 "2026-12" 解析成 (月份, 起始时刻, 结束时刻)，按 ts 区间过滤，避免 LIKE 通配符。"""
+    text = (month or "").strip()
+    try:
+        start = datetime.strptime(text, "%Y-%m")
+    except ValueError:
+        now = datetime.now()
+        start = datetime(now.year, now.month, 1)
+    year, mon = start.year, start.month
+    nxt = datetime(year + 1, 1, 1) if mon == 12 else datetime(year, mon + 1, 1)
+    return (
+        f"{year:04d}-{mon:02d}",
+        start.strftime("%Y-%m-%d %H:%M:%S"),
+        nxt.strftime("%Y-%m-%d %H:%M:%S"),
+    )
+
+
+def billing_rows(month: str) -> list[dict]:
+    """按月按渠道聚合：tenant / name / uses / amount_cents。未知渠道 name 用渠道 ID 兜底。"""
+    _label, start, end = _month_bounds(month)
+    with _conn() as conn:
+        rows = conn.execute(
+            "SELECT tenant AS tenant, COUNT(*) AS uses, COALESCE(SUM(cost_cents), 0) AS amount_cents"
+            " FROM usage_events WHERE ts >= ? AND ts < ? GROUP BY tenant",
+            (start, end),
+        ).fetchall()
+        tenants = conn.execute("SELECT id, name FROM tenants").fetchall()
+    names = {r["id"]: r["name"] for r in tenants}
+    result = [
+        {
+            "tenant": r["tenant"],
+            "name": names.get(r["tenant"]) or r["tenant"],
+            "uses": int(r["uses"] or 0),
+            "amount_cents": int(r["amount_cents"] or 0),
+        }
+        for r in rows
+    ]
+    result.sort(key=lambda x: (-x["amount_cents"], -x["uses"], x["tenant"]))
+    return result
+
+
+def recent_usage(limit: int = 20) -> list[dict]:
+    with _conn() as conn:
+        rows = conn.execute(
+            "SELECT id, tenant, action, cost_cents, ts FROM usage_events ORDER BY id DESC LIMIT ?",
+            (max(1, int(limit)),),
+        ).fetchall()
+    return [dict(r) for r in rows]
+
+
+# ------------------------------------------------------------------ 广告位 / 场景化推广位
+_PROMO_FIELDS = ("title", "description", "url", "label", "placement", "weight", "active")
+
+
+def list_promo(placement: str = "", only_active: bool = True) -> list[dict]:
+    sql = "SELECT * FROM promo_units"
+    args: list = []
+    where = []
+    if placement:
+        where.append("placement = ?")
+        args.append(placement)
+    if only_active:
+        where.append("active = 1")
+    if where:
+        sql += " WHERE " + " AND ".join(where)
+    sql += " ORDER BY weight DESC, id DESC"
+    with _conn() as conn:
+        rows = conn.execute(sql, args).fetchall()
+    return [dict(r) for r in rows]
+
+
+def get_promo(unit_id: int) -> dict | None:
+    with _conn() as conn:
+        row = conn.execute("SELECT * FROM promo_units WHERE id = ?", (int(unit_id),)).fetchone()
+    return dict(row) if row else None
+
+
+def create_promo(
+    title: str,
+    description: str,
+    url: str,
+    label: str = "推广",
+    placement: str = "write",
+    weight: int = 10,
+) -> int:
+    with _conn() as conn:
+        return conn.insert(
+            "INSERT INTO promo_units (title, description, url, label, placement, weight, active,"
+            " impressions, clicks, created_at) VALUES (?,?,?,?,?,?,1,0,0,?)",
+            (
+                (title or "").strip()[:80],
+                (description or "").strip()[:200],
+                (url or "").strip()[:500],
+                (label or "推广").strip()[:20],
+                (placement or "write").strip()[:20],
+                int(weight),
+                _now(),
+            ),
+        )
+
+
+def update_promo(unit_id: int, **fields) -> bool:
+    sets: list[str] = []
+    args: list = []
+    for key, value in fields.items():
+        if key not in _PROMO_FIELDS:
+            continue
+        if key == "active":
+            value = 1 if value else 0
+        elif key == "weight":
+            value = int(value)
+        else:
+            value = str(value or "").strip()
+        sets.append(f"{key} = ?")
+        args.append(value)
+    if not sets:
+        return False
+    args.append(int(unit_id))
+    with _conn() as conn:
+        cur = conn.execute(f"UPDATE promo_units SET {', '.join(sets)} WHERE id = ?", args)
+    return cur.rowcount > 0
+
+
+def delete_promo(unit_id: int) -> bool:
+    with _conn() as conn:
+        cur = conn.execute("DELETE FROM promo_units WHERE id = ?", (int(unit_id),))
+        conn.execute("DELETE FROM promo_clicks WHERE unit_id = ?", (int(unit_id),))
+    return cur.rowcount > 0
+
+
+def add_promo_impression(unit_id: int) -> None:
+    try:
+        with _conn() as conn:
+            conn.execute("UPDATE promo_units SET impressions = impressions + 1 WHERE id = ?", (int(unit_id),))
+    except Exception:
+        pass
+
+
+def add_promo_click(unit_id: int, placement: str = "") -> None:
+    try:
+        with _conn() as conn:
+            conn.execute("UPDATE promo_units SET clicks = clicks + 1 WHERE id = ?", (int(unit_id),))
+            conn.execute(
+                "INSERT INTO promo_clicks (unit_id, placement, ts) VALUES (?,?,?)",
+                (int(unit_id), (placement or "")[:20], _now()),
+            )
+    except Exception:
+        pass
+
+

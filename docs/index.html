@@ -43,7 +43,7 @@
   }
   </script>
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="style.css?v=20261220">
+  <link rel="stylesheet" href="style.css?v=20261221">
   <style>html,body{overflow-x:clip}</style>
   <script>document.documentElement.classList.add("js");</script>
 </head>
@@ -297,6 +297,10 @@
   </div>
 </section>
 
+<section class="reveal">
+  <div class="promo-slot hidden" id="promo-home" data-placement="home"></div>
+</section>
+
 <section class="reveal" id="faq">
   <div class="section-head">
     <span class="eyebrow">FAQ</span>
@@ -321,5 +325,84 @@
 
 <footer class="foot">智报 · 全站免费 · 无需注册 · 报告自动保存 · <a href="zhoubao-moban.html">周报模板</a> · <a href="zhoubao-fanwen.html">周报范文</a> · <a href="ribao-fanwen.html">日报范文</a> · <a href="yuebao-fanwen.html">月报范文</a> · <a href="jidu-zongjie.html">季度总结</a> · <a href="zhoubao-kaitou.html">周报开头</a> · <a href="shuzhi-baogao.html">述职报告</a> · <a href="zongjie-kaitou-jiewei.html">总结开头结尾</a> · <a href="shixi-zhoubao-fanwen.html">实习周报</a> · <a href="gongzuo-zongjie.html">工作总结</a> · <a href="ai-zhoubao.html">智能周报 / AI 日报</a></footer>
 <script src="app.js"></script>
+<div class="consent-bar hidden" id="consent-bar" role="dialog" aria-label="Cookie 与广告提示">
+  <p class="consent-text">我们用必要的 Cookie 记住会话；<b>同意后</b>才会展示第三方广告与推广内容，你的工作内容不会用于广告定向。<a href="/privacy">隐私说明</a></p>
+  <div class="consent-actions">
+    <button type="button" class="btn ghost sm" data-consent="necessary">仅必要</button>
+    <button type="button" class="btn primary sm" data-consent="all">同意</button>
+  </div>
+</div>
+<script>
+(function () {
+  "use strict";
+
+  var KEY = "zb_consent";
+  var readConsent = function () {
+    try { return localStorage.getItem(KEY) || ""; } catch (e) { return "necessary"; }
+  };
+
+  var slot = document.getElementById("promo-home");
+
+  var render = function (items) {
+    if (!slot) return;
+    if (!items || !items.length) { slot.classList.add("hidden"); return; }
+    slot.innerHTML = "";
+    items.forEach(function (item) {
+      var card = document.createElement("article");
+      card.className = "promo-card";
+
+      var tag = document.createElement("span");
+      tag.className = "promo-tag";
+      tag.textContent = item.label || "推广";
+      card.appendChild(tag);
+
+      var title = document.createElement("b");
+      title.className = "promo-title";
+      title.textContent = item.title || "";
+      card.appendChild(title);
+
+      if (item.description) {
+        var desc = document.createElement("p");
+        desc.className = "promo-desc";
+        desc.textContent = item.description;
+        card.appendChild(desc);
+      }
+
+      var cta = document.createElement("a");
+      cta.className = "promo-cta";
+      cta.href = "/go/" + encodeURIComponent(item.id);
+      cta.rel = "nofollow noopener";
+      cta.textContent = "去看看";
+      card.appendChild(cta);
+
+      slot.appendChild(card);
+    });
+    slot.classList.remove("hidden");
+  };
+
+  var loadPromo = function () {
+    if (!slot || readConsent() !== "all") return;
+    fetch("/api/promo?placement=home")
+      .then(function (res) { return res.ok ? res.json() : { items: [] }; })
+      .then(function (data) { render((data && data.items) || []); })
+      .catch(function () { slot.classList.add("hidden"); });
+  };
+
+  var bar = document.getElementById("consent-bar");
+  if (bar && !readConsent()) {
+    bar.classList.remove("hidden");
+    bar.addEventListener("click", function (ev) {
+      var btn = ev.target.closest("[data-consent]");
+      if (!btn) return;
+      var choice = btn.getAttribute("data-consent") || "necessary";
+      try { localStorage.setItem(KEY, choice); } catch (e) { /* 隐私模式忽略 */ }
+      bar.classList.add("hidden");
+      if (choice === "all") loadPromo();
+    });
+  }
+
+  loadPromo();
+})();
+</script>
 </body>
 </html>

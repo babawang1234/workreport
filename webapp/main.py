@@ -1267,6 +1267,57 @@ def api_claim_order(order_no: str):
     return {"ok": True, "paid": False, "claimed_at": stamp}
 
 
+# ------------------------------------------------------------------ 推广位 / 广告位
+def _safe_promo_url(url: str) -> bool:
+    text = (url or "").strip().lower()
+    return text.startswith("http://") or text.startswith("https://")
+
+
+@app.get("/api/promo")
+def api_promo(placement: str = "write"):
+    """前端同意广告后拉取的推广位，最多 3 条，每次返回计一次曝光。"""
+    items: list[dict] = []
+    try:
+        units = [
+            unit
+            for unit in store.list_promo((placement or "write").strip()[:20], only_active=True)
+            if _safe_promo_url(unit.get("url") or "")
+        ][:3]
+        for unit in units:
+            store.add_promo_impression(unit["id"])
+            items.append(
+                {
+                    "id": unit["id"],
+                    "title": unit.get("title") or "",
+                    "description": unit.get("description") or "",
+                    "url": unit.get("url") or "",
+                    "label": unit.get("label") or "推广",
+                }
+            )
+    except Exception:
+        items = []
+    return JSONResponse({"items": items}, headers={"Cache-Control": "no-store"})
+
+
+@app.get("/go/{unit_id}")
+def promo_go(unit_id: int):
+    """推广位统一跳转出口：校验协议、记点击后 302。"""
+    unit = store.get_promo(unit_id)
+    if not unit or not unit.get("active"):
+        raise HTTPException(status_code=404, detail="推广链接不存在")
+    url = (unit.get("url") or "").strip()
+    if not _safe_promo_url(url):
+        raise HTTPException(status_code=404, detail="推广链接不存在")
+    store.add_promo_click(unit_id, "link")
+    return RedirectResponse(url, status_code=302)
+
+
+@app.get("/privacy", response_class=HTMLResponse)
+def privacy_page(request: Request):
+    info, _ = _session(request)
+    return _page(info, request, "", "privacy.html")
+
+
 # ------------------------------------------------------------------ 管理后台
 @app.get(ADMIN_BASE, response_class=HTMLResponse)
 def admin_page(request: Request, ok: str = "", err: str = ""):
@@ -1331,6 +1382,90 @@ def admin_confirm(order_no: str, request: Request):
     ok, code, message = store.mark_order_paid(order_no, "manual")
     tip = f"已确认 {order_no}，兑换码 {code}" if ok else message
     return RedirectResponse(ADMIN_BASE + "?ok=" + quote(tip), status_code=303)
+
+
+def _promo_units_for_admin() -> list[dict]:
+    units = store.list_promo("", only_active=False)
+    for unit in units:
+        views = int(unit.get("impressions") or 0)
+        hits = int(unit.get("clicks") or 0)
+        unit["ctr"] = round(hits / views * 100, 1) if views else 0.0
+    return units
+
+
+def _admin_promo_redirect(tip: str, ok: bool = True) -> RedirectResponse:
+    key = "ok" if ok else "err"
+    return RedirectResponse(f"{ADMIN_BASE}/promo?{key}={quote(tip)}", status_code=303)
+
+
+@app.get(ADMIN_BASE + "/promo", response_class=HTMLResponse)
+def admin_promo_page(request: Request, ok: str = "", err: str = ""):
+    authed = _admin_authed(request)
+    return _page(
+        None,
+        request,
+        "",
+        "admin_promo.html",
+        {
+            "authed": authed,
+            "units": _promo_units_for_admin() if authed else [],
+            "placements": ["write", "report", "home"],
+            "ok": ok,
+            "err": err,
+            "admin_base": ADMIN_BASE,
+        },
+    )
+
+
+@app.post(ADMIN_BASE + "/promo/create")
+def admin_promo_create(
+    request: Request,
+    title: str = Form(""),
+    description: str = Form(""),
+    url: str = Form(""),
+    label: str = Form("推广"),
+    placement: str = Form("write"),
+    weight: str = Form("10"),
+):
+    if not _admin_authed(request):
+        return RedirectResponse(ADMIN_BASE, status_code=303)
+    if not (title or "").strip():
+        return _admin_promo_redirect("标题不能为空", ok=False)
+    if not _safe_promo_url(url):
+        return _admin_promo_redirect("链接必须以 http:// 或 https:// 开头", ok=False)
+    try:
+        weight_value = max(1, min(int(weight or 10), 1000))
+    except (TypeError, ValueError):
+        weight_value = 10
+    store.create_promo(
+        title,
+        description,
+        url,
+        label=label or "推广",
+        placement=(placement or "write").strip(),
+        weight=weight_value,
+    )
+    return _admin_promo_redirect(f"已新建推广位「{title.strip()[:20]}」")
+
+
+@app.post(ADMIN_BASE + "/promo/{unit_id}/toggle")
+def admin_promo_toggle(unit_id: int, request: Request):
+    if not _admin_authed(request):
+        return RedirectResponse(ADMIN_BASE, status_code=303)
+    unit = store.get_promo(unit_id)
+    if not unit:
+        return _admin_promo_redirect("推广位不存在", ok=False)
+    store.update_promo(unit_id, active=not bool(unit.get("active")))
+    return _admin_promo_redirect(f"已{'启用' if not unit.get('active') else '停用'}「{unit.get('title') or ''}」")
+
+
+@app.post(ADMIN_BASE + "/promo/{unit_id}/delete")
+def admin_promo_delete(unit_id: int, request: Request):
+    if not _admin_authed(request):
+        return RedirectResponse(ADMIN_BASE, status_code=303)
+    deleted = store.delete_promo(unit_id)
+    return _admin_promo_redirect("已删除推广位" if deleted else "推广位不存在", ok=deleted)
+
 
 
 @app.api_route("/pay/notify", methods=["GET", "POST"])

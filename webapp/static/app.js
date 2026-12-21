@@ -2198,3 +2198,123 @@
     }
   });
 })();
+
+/* ---------------- Cookie / 广告同意 + 场景化推广位 ---------------- */
+(function () {
+  "use strict";
+
+  var CONSENT_KEY = "zb_consent";
+
+  var consent = function () {
+    try {
+      return localStorage.getItem(CONSENT_KEY) || "";
+    } catch (e) {
+      return "necessary";
+    }
+  };
+
+  var slots = [].slice.call(document.querySelectorAll(".promo-slot"));
+  var promoLoaded = false;
+
+  var revealSlot = function (slot) {
+    if (slot.getAttribute("data-after") !== "generate") {
+      slot.classList.remove("hidden");
+      return;
+    }
+    // 写汇报页：生成完成后（结果操作区出现）才展示推广位
+    var trigger = document.getElementById("result-actions");
+    if (!trigger || !trigger.classList.contains("hidden") || typeof MutationObserver !== "function") {
+      slot.classList.remove("hidden");
+      return;
+    }
+    var observer = new MutationObserver(function () {
+      if (trigger.classList.contains("hidden")) return;
+      observer.disconnect();
+      slot.classList.remove("hidden");
+    });
+    observer.observe(trigger, { attributes: true, attributeFilter: ["class"] });
+  };
+
+  var buildCard = function (item) {
+    var card = document.createElement("article");
+    card.className = "promo-card";
+
+    var tag = document.createElement("span");
+    tag.className = "promo-tag";
+    tag.textContent = item.label || "推广";
+    card.appendChild(tag);
+
+    var title = document.createElement("b");
+    title.className = "promo-title";
+    title.textContent = item.title || "";
+    card.appendChild(title);
+
+    if (item.description) {
+      var desc = document.createElement("p");
+      desc.className = "promo-desc";
+      desc.textContent = item.description;
+      card.appendChild(desc);
+    }
+
+    var cta = document.createElement("a");
+    cta.className = "promo-cta";
+    cta.href = "/go/" + encodeURIComponent(item.id);
+    cta.rel = "nofollow noopener";
+    cta.textContent = "去看看";
+    card.appendChild(cta);
+    return card;
+  };
+
+  var renderSlot = function (slot, items) {
+    slot.innerHTML = "";
+    if (!items || !items.length) {
+      slot.classList.add("hidden");
+      return;
+    }
+    var frag = document.createDocumentFragment();
+    items.forEach(function (item) {
+      frag.appendChild(buildCard(item));
+    });
+    slot.appendChild(frag);
+    revealSlot(slot);
+  };
+
+  var loadPromo = function () {
+    if (consent() !== "all" || promoLoaded) return;
+    promoLoaded = true;
+    slots.forEach(function (slot) {
+      var placement = slot.getAttribute("data-placement") || "write";
+      fetch("/api/promo?placement=" + encodeURIComponent(placement), {
+        headers: { "Accept": "application/json" },
+        credentials: "same-origin"
+      })
+        .then(function (res) {
+          return res.ok ? res.json() : { items: [] };
+        })
+        .then(function (data) {
+          renderSlot(slot, (data && data.items) || []);
+        })
+        .catch(function () {
+          slot.classList.add("hidden");
+        });
+    });
+  };
+
+  var bar = document.getElementById("consent-bar");
+  if (bar && !consent()) {
+    bar.classList.remove("hidden");
+    bar.addEventListener("click", function (ev) {
+      var btn = ev.target.closest("[data-consent]");
+      if (!btn) return;
+      var choice = btn.getAttribute("data-consent") || "necessary";
+      try {
+        localStorage.setItem(CONSENT_KEY, choice);
+      } catch (e) { /* 隐私模式忽略 */ }
+      bar.classList.add("hidden");
+      if (choice === "all") loadPromo();
+    });
+  }
+
+  if (slots.length && consent() === "all") loadPromo();
+})();
+

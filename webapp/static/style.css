@@ -2944,3 +2944,107 @@ html, body { overflow-x: clip; }
   color: var(--ink);
 }
 .agg-card .stream-box { margin-top: 14px; }
+
+/* ---------------- 广告位 / 场景化推广位 ---------------- */
+.promo-slot {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 14px;
+}
+
+.promo-card {
+  position: relative;
+  padding: 13px 15px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: #FFFFFF;
+  box-shadow: var(--sh-1);
+}
+
+.promo-tag {
+  position: absolute;
+  top: 9px;
+  right: 11px;
+  padding: 1px 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-pill);
+  background: var(--surface-2);
+  font-size: 11px;
+  line-height: 1.7;
+  color: var(--muted);
+}
+
+.promo-title {
+  display: block;
+  padding-right: 60px;
+  font-size: 13.8px;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.promo-desc {
+  margin-top: 3px;
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: var(--muted);
+}
+
+.promo-cta {
+  display: inline-flex;
+  align-items: center;
+  margin-top: 9px;
+  padding: 5px 14px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-pill);
+  background: #fff;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--accent-ink);
+}
+
+.promo-cta:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+  box-shadow: var(--sh-1);
+}
+
+.ad-slot { margin-top: 16px; padding: 14px 16px; }
+.ad-slot .ad-tag { display: block; margin-bottom: 8px; font-size: 11px; color: var(--muted); }
+
+/* ---------------- Cookie / 广告同意条 ---------------- */
+.consent-bar {
+  position: fixed;
+  left: 50%;
+  bottom: 14px;
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  width: calc(100% - 28px);
+  max-width: 880px;
+  transform: translateX(-50%);
+  padding: 12px 16px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-md);
+  background: #FFFFFF;
+  box-shadow: var(--sh-2);
+  font-size: 12.5px;
+  color: var(--ink-2);
+}
+
+.consent-text { flex: 1 1 320px; min-width: 0; margin: 0; line-height: 1.6; }
+.consent-actions { display: flex; align-items: center; gap: 8px; flex: 0 0 auto; }
+
+/* 横幅可见时给页面留出空间，避免遮住页脚内容 */
+body:has(> .consent-bar:not(.hidden)) { padding-bottom: 96px; }
+
+@media (max-width: 720px) {
+  .consent-bar { left: 8px; right: 8px; width: auto; transform: none; bottom: 8px; }
+  .consent-text { flex: 1 1 100%; }
+  .consent-actions { width: 100%; justify-content: flex-end; }
+  .promo-slot { gap: 8px; }
+}
+

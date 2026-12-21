@@ -1,0 +1,72 @@
+{% extends "base.html" %}
+{% block title %}隐私说明 · 智报{% endblock %}
+{% block description %}智报隐私说明：我们收集哪些数据、用来做什么、Cookie 与第三方广告/推广位如何工作，以及你的撤回方式。{% endblock %}
+{% block content %}
+<section class="page-head">
+  <div>
+    <span class="eyebrow">Privacy</span>
+    <h1>隐私说明</h1>
+    <p class="muted">最后更新：2026-12-21 · 适用于智报网站与网页版功能</p>
+  </div>
+</section>
+
+<div class="stack">
+  <section class="card">
+    <h2 class="card-title">一、我们收集哪些数据</h2>
+    <ul class="tip-list">
+      <li><b>你主动填写的内容</b>：粘贴的工作碎片、补充要求、上传的素材文件（Word / Excel / PPT / PDF / 图片 / 链接正文）、生成的报告正文。</li>
+      <li><b>本机标识</b>：一个随机生成的访客标识 Cookie，用于记住当前会话和免费次数，不含你的姓名、手机号等身份信息。</li>
+      <li><b>基础访问日志</b>：访问时间、请求页面、IP 地址（用于限流与防滥用）。</li>
+    </ul>
+    <p class="muted small">我们不要求注册，不收集身份证、银行卡等敏感个人信息。</p>
+  </section>
+
+  <section class="card">
+    <h2 class="card-title">二、数据用途</h2>
+    <ul class="tip-list">
+      <li><b>生成报告</b>：你填写的碎片与素材只用于当次生成、提炼和保存你的历史报告。</li>
+      <li><b>报告内容不用于广告定向</b>：工作内容不会被用来做广告画像、个性化推荐或对外共享。</li>
+      <li><b>安全与计费</b>：访问日志仅用于限流、故障排查和用量统计。</li>
+    </ul>
+  </section>
+
+  <section class="card">
+    <h2 class="card-title">三、Cookie 与本地存储</h2>
+    <ul class="tip-list">
+      <li><b>必要 Cookie</b>：记住你的会话与访客标识，保证生成、报告列表可正常使用。选择「仅必要」时只保留这一类。</li>
+      <li><b>广告 / 推广相关 Cookie</b>：只有你点「同意」后，页面才会加载第三方广告和站内推广位，第三方可能写入 Cookie 或类似标识。</li>
+      <li><b>浏览器本地存储</b>：草稿、模板、推送地址等只保存在你自己的浏览器里，不会上传到服务器；清除浏览器数据即可删除。</li>
+    </ul>
+  </section>
+
+  <section class="card">
+    <h2 class="card-title">四、第三方广告与推广位</h2>
+    <ul class="tip-list">
+      <li><b>由第三方提供</b>：广告内容来自第三方广告平台，推广位可能指向合作方页面，其内容与数据处理由对应第三方负责。</li>
+      <li><b>明确标注</b>：所有推广卡片都会显示「推广」等标签，不与站内文章或功能混淆。</li>
+      <li><b>点击统计</b>：我们会记录推广位的曝光与点击次数，仅用于汇总统计（例如「某位置被点击了多少次」），不关联你的报告内容。</li>
+      <li><b>拒绝即不加载</b>：选择「仅必要」后，页面不会请求广告接口，也不会加载任何第三方广告脚本。</li>
+    </ul>
+  </section>
+
+  <section class="card">
+    <h2 class="card-title">五、数据保存与删除</h2>
+    <ul class="tip-list">
+      <li><b>报告保存</b>：报告按你的访客 / 兑换码标识保存在服务器，方便多端同步；可在「我的报告」中逐份删除。</li>
+      <li><b>删除与注销</b>：如需清空全部报告或删除账号数据，可通过下方联系方式告知我们处理。</li>
+      <li><b>素材文件</b>：上传的素材仅用于当次提炼，不长期留存。</li>
+    </ul>
+  </section>
+
+  <section class="card">
+    <h2 class="card-title">六、你的权利与撤回方式</h2>
+    <ul class="tip-list">
+      <li><b>撤回同意</b>：在浏览器中清除本站的本地存储（localStorage 中的 <code>zb_consent</code>）后刷新页面，同意横幅会再次出现，选择「仅必要」即可关闭广告与推广位。</li>
+      <li><b>查询与删除</b>：可随时在「我的报告」查看、导出或删除自己的报告。</li>
+      <li><b>联系我们</b>：对隐私处理有疑问，或需要删除数据，请通过微信 <b>{{ settings.support_wechat or "见页脚" }}</b> 联系。</li>
+    </ul>
+  </section>
+
+  <p class="muted small">本说明如有更新，会在本页面公布并更新顶部日期。继续使用即表示你已阅读并理解上述内容。</p>
+</div>
+{% endblock %}
