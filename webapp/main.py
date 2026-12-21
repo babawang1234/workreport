@@ -306,12 +306,15 @@ def _marketing_file(name: str) -> Path | None:
     return path if path.is_file() else None
 
 
+_MARKETING_HEADERS = {"Cache-Control": "no-cache, no-store, must-revalidate"}
+
+
 @app.api_route("/", methods=["GET", "HEAD"])
 def index():
     page = _marketing_file("index.html")
     if page:
-        return FileResponse(page)
-    return RedirectResponse("/activate", status_code=302)
+        return FileResponse(page, headers=_MARKETING_HEADERS)
+    return RedirectResponse("/write", status_code=302)
 
 
 @app.get("/robots.txt", response_class=PlainTextResponse)
