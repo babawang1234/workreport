@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% block title %}模板商店 · 智报{% endblock %}
+{% block description %}智报模板商店：周报模板包、述职报告模板包、AI 写作提示词包，都是可选的成品模板文件；站内写周报的功能一直免费。{% endblock %}
+{% block content %}
+<section class="page-head reveal">
+  <div>
+    <span class="eyebrow">Template store</span>
+    <h1>模板商店</h1>
+    <p class="muted">写周报的功能一直免费，这里卖的是可选的成品模板文件：下载就能改，不下载也不影响站内任何功能。</p>
+  </div>
+  <div class="page-head-side">
+    <a class="btn ghost sm" href="/write">回去写周报</a>
+  </div>
+</section>
+
+<section class="card reveal">
+  <h2 class="card-title">买之前先说清楚</h2>
+  <ul class="tip-list">
+    <li><b>付款是自愿的</b>生成日报、周报、月报，导出 Word，保存历史报告，全部永久免费，不需要为任何站内功能付费。</li>
+    <li><b>虚拟文件一经下载不退</b>模板是可直接复制修改的电子文档，领取并下载后不支持退款，请先看清包含内容再决定。</li>
+    <li><b>付完点领取即可拿到文件</b>扫码付款后回到商品页，点「我已付款，立即领取」就能下载，不用联系客服，也不用等审核。</li>
+  </ul>
+  <p class="muted small">价格只出现在这个商店和商品详情页，写汇报的地方不会出现任何付费提示。</p>
+</section>
+
+{% if products %}
+<div class="store-grid reveal">
+  {% for p in products %}
+  <article class="store-card">
+    <h2 class="store-name">{{ p.title }}</h2>
+    <p class="muted">{{ p.summary }}</p>
+    <div class="store-meta">
+      <span class="store-price">¥{{ '%.2f'|format(p.price_cents / 100) }}</span>
+      <span class="small">已有 {{ p.claims }} 人领取 · 下载 {{ p.downloads }} 次</span>
+    </div>
+    <a class="btn ghost sm" href="/store/{{ p.slug }}">看看包含什么</a>
+  </article>
+  {% endfor %}
+</div>
+{% else %}
+<div class="card empty">
+  模板还在整理，先去写周报吧
+  <div class="empty-action"><a class="btn primary" href="/write">去写汇报</a></div>
+</div>
+{% endif %}
+
+<p class="muted small">模板文件都是 Word 格式，电脑端和手机端都能打开；付款与下载都在你自己完成，站内不接触你的支付信息。</p>
+{% endblock %}

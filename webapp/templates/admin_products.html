@@ -1,0 +1,120 @@
+{% extends "base.html" %}
+{% block title %}模板商店 · 智报后台{% endblock %}
+{% block content %}
+<section class="page-head reveal">
+  <div>
+    <span class="eyebrow">Admin</span>
+    <h1>模板商店</h1>
+    <p class="muted">管理站内成品模板：上下架、改价格。商店是信任制自助领取，用户点「我已付款」即可下载，这里只做上下架与价格维护。</p>
+  </div>
+  <div class="page-head-side">
+    <a class="btn ghost sm" href="{{ admin_base }}">订单确认台</a>
+    <a class="btn ghost sm" href="{{ admin_base }}/promo">推广位</a>
+    {% if authed %}
+    <a class="btn ghost sm" href="{{ admin_base }}/logout">退出后台</a>
+    {% endif %}
+  </div>
+</section>
+
+{% if not authed %}
+<section class="card admin-login reveal">
+  <h2 class="card-title">管理员登录</h2>
+  {% if err %}<div class="alert err">{{ err }}</div>{% endif %}
+  <form method="post" action="{{ admin_base }}/login" class="stack" autocomplete="off">
+    <label class="field">
+      <span>用户名</span>
+      <input type="text" name="username" placeholder="admin" required>
+    </label>
+    <label class="field">
+      <span>密码</span>
+      <input type="password" name="password" placeholder="后台密码" required>
+    </label>
+    <button type="submit" class="btn primary block lg">登录后台</button>
+  </form>
+  <p class="muted small">账号密码来自部署环境的 ADMIN_USER / ADMIN_PASSWORD，可在 .env 中修改后重新部署。</p>
+</section>
+{% else %}
+
+{% if ok %}<div class="alert ok">{{ ok }}</div>{% endif %}
+{% if err %}<div class="alert err">{{ err }}</div>{% endif %}
+
+<section class="admin-stats reveal">
+  <div class="admin-stat">
+    <span>在架商品</span>
+    <b>{{ products | selectattr('active') | list | length }}</b>
+    <small>共 {{ products | length }} 个</small>
+  </div>
+  <div class="admin-stat ok">
+    <span>领取次数</span>
+    <b>{{ stats.claims }}</b>
+    <small>点「我已付款」记一次</small>
+  </div>
+  <div class="admin-stat">
+    <span>下载次数</span>
+    <b>{{ stats.downloads }}</b>
+    <small>领取后可重复下载</small>
+  </div>
+</section>
+
+<section class="card reveal">
+  <div class="admin-table-head">
+    <h2 class="card-title">全部模板商品（{{ products | length }}）</h2>
+    <span class="muted small">改价填「元」，保存后自动换算成分；下架后前台商品页直接提示找不到</span>
+  </div>
+  <div class="admin-table-wrap">
+    <table class="admin-table">
+      <thead>
+        <tr>
+          <th>商品</th>
+          <th>slug</th>
+          <th>价格</th>
+          <th>领取</th>
+          <th>下载</th>
+          <th>排序</th>
+          <th>状态</th>
+          <th>操作</th>
+        </tr>
+      </thead>
+      <tbody>
+      {% for p in products %}
+        <tr class="{{ 'paid' if p.active else '' }}">
+          <td>
+            <b>{{ p.title }}</b>
+            <div class="muted small">{{ p.summary }}</div>
+          </td>
+          <td class="mono">{{ p.slug }}</td>
+          <td>
+            <form method="post" action="{{ admin_base }}/products/{{ p.id }}/price" class="quick-actions store-price-form">
+              <input type="number" name="price" step="0.01" min="0" value="{{ '%.2f'|format(p.price_cents / 100) }}" aria-label="价格（元）">
+              <button type="submit" class="btn ghost sm">改价</button>
+            </form>
+          </td>
+          <td class="mono">{{ p.claims }}</td>
+          <td class="mono">{{ p.downloads }}</td>
+          <td class="mono">{{ p.sort }}</td>
+          <td>
+            {% if p.active %}
+              <span class="admin-badge paid">在架</span>
+            {% else %}
+              <span class="admin-badge pending">已下架</span>
+            {% endif %}
+          </td>
+          <td>
+            <div class="quick-actions">
+              <a class="btn ghost sm" href="/store/{{ p.slug }}">前台看</a>
+              <form method="post" action="{{ admin_base }}/products/{{ p.id }}/toggle" class="admin-confirm">
+                <button type="submit" class="btn ghost sm">{{ '下架' if p.active else '上架' }}</button>
+              </form>
+            </div>
+          </td>
+        </tr>
+      {% endfor %}
+      {% if not products %}
+        <tr><td colspan="8" class="muted small">还没有商品。内置模板会在启动时自动写入，可重启服务后再看。</td></tr>
+      {% endif %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endif %}
+{% endblock %}

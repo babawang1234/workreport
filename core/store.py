@@ -104,7 +104,30 @@ CREATE TABLE IF NOT EXISTS tip_events (
     kind       TEXT NOT NULL DEFAULT 'view',
     ts         TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS products (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    slug        TEXT    NOT NULL UNIQUE,
+    title       TEXT    NOT NULL,
+    summary     TEXT    NOT NULL DEFAULT '',
+    detail      TEXT    NOT NULL DEFAULT '',
+    price_cents INTEGER NOT NULL DEFAULT 0,
+    file_path   TEXT    NOT NULL DEFAULT '',
+    downloads   INTEGER NOT NULL DEFAULT 0,
+    claims      INTEGER NOT NULL DEFAULT 0,
+    active      INTEGER NOT NULL DEFAULT 1,
+    sort        INTEGER NOT NULL DEFAULT 0,
+    created_at  TEXT    NOT NULL
+);
+CREATE TABLE IF NOT EXISTS claims (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    product_id INTEGER NOT NULL,
+    slug       TEXT    NOT NULL,
+    ip         TEXT    NOT NULL DEFAULT '',
+    ua         TEXT    NOT NULL DEFAULT '',
+    ts         TEXT    NOT NULL
+);
 CREATE INDEX IF NOT EXISTS idx_tip_events_ts ON tip_events(ts);
+CREATE INDEX IF NOT EXISTS idx_claims_product ON claims(product_id);
 CREATE INDEX IF NOT EXISTS idx_sessions_code ON sessions(code);
 CREATE INDEX IF NOT EXISTS idx_reports_code ON reports(code);
 CREATE INDEX IF NOT EXISTS idx_orders_status ON orders(status);
@@ -862,6 +885,165 @@ def tip_stats() -> dict:
         "today": int((today_row or {}).get("c") or 0),
         "reveal": int((reveal or {}).get("c") or 0),
     }
+
+
+# ------------------------------------------------------------------ 模板商店（虚拟商品，信任制自助领取）
+_PRODUCT_FIELDS = ("slug", "title", "summary", "detail", "price_cents", "file_path", "active", "sort")
+
+
+def list_products(only_active: bool = True) -> list[dict]:
+    sql = "SELECT * FROM products"
+    if only_active:
+        sql += " WHERE active = 1"
+    sql += " ORDER BY sort DESC, id DESC"
+    with _conn() as conn:
+        rows = conn.execute(sql).fetchall()
+    return [dict(r) for r in rows]
+
+
+def get_product(slug: str) -> dict | None:
+    with _conn() as conn:
+        row = conn.execute("SELECT * FROM products WHERE slug = ?", ((slug or "").strip(),)).fetchone()
+    return dict(row) if row else None
+
+
+def get_product_by_id(pid: int) -> dict | None:
+    with _conn() as conn:
+        row = conn.execute("SELECT * FROM products WHERE id = ?", (int(pid),)).fetchone()
+    return dict(row) if row else None
+
+
+def create_product(
+    slug: str,
+    title: str,
+    summary: str = "",
+    detail: str = "",
+    price_cents: int = 0,
+    file_path: str = "",
+    active: bool = True,
+    sort: int = 0,
+) -> int:
+    with _conn() as conn:
+        return conn.insert(
+            "INSERT INTO products (slug, title, summary, detail, price_cents, file_path,"
+            " downloads, claims, active, sort, created_at) VALUES (?,?,?,?,?,?,0,0,?,?,?)",
+            (
+                (slug or "").strip()[:80],
+                (title or "").strip()[:120],
+                (summary or "").strip()[:200],
+                (detail or "").strip()[:2000],
+                int(price_cents),
+                (file_path or "").strip()[:300],
+                1 if active else 0,
+                int(sort),
+                _now(),
+            ),
+        )
+
+
+def update_product(pid: int, **fields) -> bool:
+    sets: list[str] = []
+    args: list = []
+    for key, value in fields.items():
+        if key not in _PRODUCT_FIELDS:
+            continue
+        if key == "active":
+            value = 1 if value else 0
+        elif key in ("price_cents", "sort"):
+            value = int(value)
+        else:
+            value = str(value or "").strip()
+        sets.append(f"{key} = ?")
+        args.append(value)
+    if not sets:
+        return False
+    args.append(int(pid))
+    with _conn() as conn:
+        cur = conn.execute(f"UPDATE products SET {', '.join(sets)} WHERE id = ?", args)
+    return cur.rowcount > 0
+
+
+def record_claim(product_id: int, slug: str, ip: str, ua: str) -> None:
+    """记一次领取：写入流水并把商品上的领取数 +1。"""
+    with _conn() as conn:
+        conn.execute(
+            "INSERT INTO claims (product_id, slug, ip, ua, ts) VALUES (?,?,?,?,?)",
+            (int(product_id), (slug or "").strip()[:80], (ip or "")[:60], (ua or "")[:200], _now()),
+        )
+        conn.execute("UPDATE products SET claims = claims + 1 WHERE id = ?", (int(product_id),))
+
+
+def increment_download(pid: int) -> None:
+    try:
+        with _conn() as conn:
+            conn.execute("UPDATE products SET downloads = downloads + 1 WHERE id = ?", (int(pid),))
+    except Exception:
+        pass
+
+
+def claim_stats() -> dict:
+    """模板商店整体数据：领取与下载总量。"""
+    with _conn() as conn:
+        claims = conn.execute("SELECT COUNT(*) AS c FROM claims").fetchone()
+        downloads = conn.execute("SELECT COALESCE(SUM(downloads), 0) AS c FROM products").fetchone()
+    return {
+        "claims": int((claims or {}).get("c") or 0),
+        "downloads": int((downloads or {}).get("c") or 0),
+    }
+
+
+# 内置模板商品：file_path 都在 private/products/ 下，不走公开静态目录
+SEED_PRODUCTS = (
+    {
+        "slug": "weekly-report-pack",
+        "title": "周报模板包",
+        "summary": "通用周报骨架 + 技术/产品/运营/销售 4 个岗位模板，照着填就能交。",
+        "detail": "包含：通用周报模板一份（结论先行 + 进展 + 数据 + 风险 + 下期计划）。\n"
+        "包含：技术岗、产品岗、运营岗、销售岗 4 份岗位模板，各自带常用句式和关注点。\n"
+        "包含：周报开头结尾句式库，忙得没时间想措辞时直接抄。\n"
+        "包含：量化成果写法与提交前自查清单，把「做了什么」改成「做成了什么」。\n"
+        "格式：Word（.docx），可直接编辑。",
+        "price_cents": 990,
+        "file_path": "private/products/weekly-report-pack.docx",
+        "sort": 30,
+    },
+    {
+        "slug": "shuzhi-pack",
+        "title": "述职报告模板包",
+        "summary": "述职结构 + 成绩/问题/规划写法 + 3 个完整范文片段 + 常见追问应答。",
+        "detail": "包含：述职报告完整结构（一页结论 + 四段主体 + 收尾表态）。\n"
+        "包含：成绩、问题、下阶段规划三块的写法与句式，避免自夸或自贬。\n"
+        "包含：技术、产品运营、管理 3 个方向的完整范文片段，可直接替换事实。\n"
+        "包含：评委常见追问与应答思路，以及述职前自查清单。\n"
+        "格式：Word（.docx），可直接编辑。",
+        "price_cents": 1290,
+        "file_path": "private/products/shuzhi-pack.docx",
+        "sort": 20,
+    },
+    {
+        "slug": "ai-prompt-pack",
+        "title": "AI 写作提示词包",
+        "summary": "周报、月报、总结、汇报口播、会议纪要各 2 条提示词，复制即用。",
+        "detail": "包含：周报提示词 2 条（碎片整理型、无素材型）。\n"
+        "包含：月报提示词 2 条（多份周报汇总型、目标对照型）。\n"
+        "包含：总结提示词 2 条（阶段总结型、复盘总结型）。\n"
+        "包含：汇报口播提示词 2 条（3 分钟汇报、一页纸汇报）。\n"
+        "包含：会议纪要提示词 2 条（讨论型会议、决策型会议）。\n"
+        "包含：占位符填写说明、迭代修改技巧与隐私注意事项。\n"
+        "格式：Word（.docx），可直接编辑。",
+        "price_cents": 690,
+        "file_path": "private/products/ai-prompt-pack.docx",
+        "sort": 10,
+    },
+)
+
+
+def seed_products() -> None:
+    """写入内置模板商品：按 slug 幂等，已存在就跳过，可重复调用。"""
+    for item in SEED_PRODUCTS:
+        if get_product(item["slug"]):
+            continue
+        create_product(**item)
 
 
 

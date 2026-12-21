@@ -1,0 +1,118 @@
+{% extends "base.html" %}
+{% block title %}{{ product.title if product else '模板不存在' }} · 智报{% endblock %}
+{% block content %}
+{% if not product %}
+<section class="page-head reveal">
+  <div>
+    <span class="eyebrow">Template store</span>
+    <h1>这个模板暂时找不到了</h1>
+    <p class="muted">可能已经下架，或者链接输错了。可以去商店看看其他模板，站内写周报的功能不受影响。</p>
+  </div>
+</section>
+<section class="card reveal">
+  <a class="btn primary" href="/store">回模板商店</a>
+  <a class="btn ghost" href="/write">回去写周报</a>
+</section>
+{% else %}
+<section class="page-head reveal">
+  <div>
+    <span class="eyebrow">Template store</span>
+    <h1>{{ product.title }}</h1>
+    <p class="muted">{{ product.summary }}</p>
+  </div>
+  <div class="page-head-side">
+    <a class="btn ghost sm" href="/store">回模板商店</a>
+  </div>
+</section>
+
+<div class="grid reveal">
+  <section class="card">
+    <h2 class="card-title">包含什么</h2>
+    <ul class="tip-list">
+      {% for line in detail_lines %}
+      <li>{{ line }}</li>
+      {% endfor %}
+    </ul>
+    <p class="muted small">这是一份少花时间的成品文件，不是站内功能。写周报的工具一直免费，不买模板也不影响任何使用。</p>
+  </section>
+
+  <section class="stack">
+    <div class="card store-buy">
+      <h2 class="card-title">价格</h2>
+      <div class="store-price lg">¥{{ '%.2f'|format(product.price_cents / 100) }}</div>
+      <p class="muted small">一次付款，领取后可重复下载 · 已有 {{ product.claims }} 人领取</p>
+    </div>
+
+    <div class="card qr-card" data-qr="wechat">
+      <h2 class="card-title">微信付款</h2>
+      {% if has_wechat_qr %}
+      <button type="button" class="btn primary qr-reveal" data-qr-btn="wechat">点开微信收款码</button>
+      <img class="qr-img hidden" id="qr-wechat" alt="微信收款二维码">
+      <p class="muted small" id="qr-wechat-tip">为避免收款码长期公开，点击后才显示，可随时收起。</p>
+      {% else %}
+      <p class="muted small">微信收款码还没配置，可先用支付宝。</p>
+      {% endif %}
+    </div>
+
+    <div class="card qr-card" data-qr="alipay">
+      <h2 class="card-title">支付宝付款</h2>
+      {% if has_alipay_qr %}
+      <button type="button" class="btn primary qr-reveal" data-qr-btn="alipay">点开支付宝收款码</button>
+      <img class="qr-img hidden" id="qr-alipay" alt="支付宝收款二维码">
+      <p class="muted small" id="qr-alipay-tip">为避免收款码长期公开，点击后才显示，可随时收起。</p>
+      {% else %}
+      <p class="muted small">支付宝收款码还没配置，可先用微信。</p>
+      {% endif %}
+    </div>
+
+    <form method="post" action="/store/{{ product.slug }}/claim" class="card store-claim">
+      <h2 class="card-title">领取文件</h2>
+      <p class="muted small">付完点下面按钮即可拿到文件，不用截图、不用联系客服。虚拟文件一经下载不退。</p>
+      <button type="submit" class="btn primary block lg">我已付款，立即领取</button>
+      <p class="muted small">付款是自愿的：站内写周报、导出 Word 一直免费，模板只是可选的成品文件。</p>
+    </form>
+  </section>
+</div>
+
+<script>
+(function () {
+  document.querySelectorAll("[data-qr-btn]").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      var kind = btn.getAttribute("data-qr-btn");
+      var img = document.getElementById("qr-" + kind);
+      var tip = document.getElementById("qr-" + kind + "-tip");
+      if (!img) return;
+
+      if (img.src) {
+        img.classList.add("hidden");
+        img.removeAttribute("src");
+        btn.textContent = kind === "wechat" ? "点开微信收款码" : "点开支付宝收款码";
+        if (tip) tip.textContent = "为避免收款码长期公开，点击后才显示，可随时收起。";
+        return;
+      }
+
+      btn.disabled = true;
+      btn.textContent = "加载中…";
+      fetch("/qr/" + kind, { credentials: "same-origin" })
+        .then(function (r) {
+          if (!r.ok) throw new Error("fail");
+          return r.blob();
+        })
+        .then(function (blob) {
+          img.src = URL.createObjectURL(blob);
+          img.classList.remove("hidden");
+          btn.disabled = false;
+          btn.textContent = "收起收款码";
+          if (tip) tip.textContent = "在自己的微信或支付宝里扫码付款，付完回本页点「我已付款，立即领取」。";
+        })
+        .catch(function () {
+          btn.disabled = false;
+          btn.textContent = kind === "wechat" ? "点开微信收款码" : "点开支付宝收款码";
+          if (tip) tip.textContent = "收款码加载失败，请刷新页面重试。";
+        });
+    });
+  });
+})();
+</script>
+{% endif %}
+{% endblock %}

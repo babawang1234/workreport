@@ -74,6 +74,7 @@ _ASR_LIMIT = 60
 _ASR_HITS: dict[str, list[float]] = {}
 
 store.init_db()
+store.seed_products()
 
 app = FastAPI(title="智报", docs_url=None, redoc_url=None, openapi_url=None)
 
@@ -1381,6 +1382,112 @@ def qr_image(channel: str):
     return _qr_response(channel)
 
 
+# ------------------------------------------------------------------ 模板商店（虚拟商品，信任制自助领取）
+PRODUCT_DIR = ROOT_DIR / "private" / "products"
+
+
+def _product_file(value: str) -> Path | None:
+    """商品文件必须落在 private/products/ 里；找不到就 404，不回退到公开静态目录。"""
+    name = (value or "").strip()
+    if not name:
+        return None
+    path = Path(name)
+    if not path.is_absolute():
+        path = ROOT_DIR / name
+    try:
+        path = path.resolve()
+    except OSError:
+        return None
+    base = PRODUCT_DIR.resolve()
+    if base not in path.parents:
+        return None
+    return path if path.is_file() else None
+
+
+def _product_or_404(slug: str) -> dict:
+    product = store.get_product(slug)
+    if not product or not product.get("active"):
+        raise HTTPException(status_code=404, detail="模板不存在或已下架")
+    return product
+
+
+@app.get("/store", response_class=HTMLResponse)
+def store_page(request: Request):
+    """模板商店：卖的是成品模板文件，站内写作功能永久免费。"""
+    info, _ = _session(request)
+    try:
+        products = store.list_products(only_active=True)
+    except Exception:
+        products = []
+    return _page(info, request, "store", "store.html", {"products": products})
+
+
+@app.get("/store/{slug}", response_class=HTMLResponse)
+def store_item_page(request: Request, slug: str):
+    info, _ = _session(request)
+    product = store.get_product(slug)
+    if not product or not product.get("active"):
+        return _page(
+            info,
+            request,
+            "store",
+            "store_item.html",
+            {"product": None, "slug": slug},
+            status_code=404,
+        )
+    detail_lines = [line.strip() for line in (product.get("detail") or "").splitlines() if line.strip()]
+    return _page(
+        info,
+        request,
+        "store",
+        "store_item.html",
+        {
+            "product": product,
+            "detail_lines": detail_lines,
+            # 收款码只给「有没有」，图片地址不写进 HTML，点击后才按需取
+            "has_wechat_qr": bool(settings.wechat_qr),
+            "has_alipay_qr": bool(settings.alipay_qr),
+        },
+    )
+
+
+@app.post("/store/{slug}/claim")
+def store_claim(request: Request, slug: str):
+    """信任制领取：点「我已付款」即记一次领取并直接给文件，不接支付回调。"""
+    product = _product_or_404(slug)
+    store.record_claim(
+        product["id"],
+        product["slug"],
+        _client_ip(request),
+        (request.headers.get("user-agent") or "")[:200],
+    )
+    return RedirectResponse(f"/store/{product['slug']}/download", status_code=303)
+
+
+@app.get("/store/{slug}/download")
+def store_download(slug: str):
+    product = _product_or_404(slug)
+    path = _product_file(product.get("file_path") or "")
+    if path is None:
+        raise HTTPException(status_code=404, detail="文件还没准备好，请稍后再试")
+    suffix = path.suffix.lower()
+    if suffix == ".md":
+        filename = f"{product['title']}.md"
+        media = "text/markdown; charset=utf-8"
+    else:
+        filename = f"{product['title']}.docx"
+        media = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+    store.increment_download(product["id"])
+    return FileResponse(
+        path,
+        media_type=media,
+        headers={
+            "Content-Disposition": f"attachment; filename=\"product{suffix}\"; filename*=UTF-8''{quote(filename)}",
+            "Cache-Control": "no-store",
+        },
+    )
+
+
 # ------------------------------------------------------------------ 管理后台
 @app.get(ADMIN_BASE, response_class=HTMLResponse)
 def admin_page(request: Request, ok: str = "", err: str = ""):
@@ -1534,6 +1641,67 @@ def admin_promo_delete(unit_id: int, request: Request):
         return RedirectResponse(ADMIN_BASE, status_code=303)
     deleted = store.delete_promo(unit_id)
     return _admin_promo_redirect("已删除推广位" if deleted else "推广位不存在", ok=deleted)
+
+
+def _admin_products_redirect(tip: str, ok: bool = True) -> RedirectResponse:
+    key = "ok" if ok else "err"
+    return RedirectResponse(f"{ADMIN_BASE}/products?{key}={quote(tip)}", status_code=303)
+
+
+@app.get(ADMIN_BASE + "/products", response_class=HTMLResponse)
+def admin_products_page(request: Request, ok: str = "", err: str = ""):
+    authed = _admin_authed(request)
+    products: list[dict] = []
+    stats = {"claims": 0, "downloads": 0}
+    if authed:
+        try:
+            products = store.list_products(only_active=False)
+            stats = store.claim_stats()
+        except Exception:
+            products, stats = [], {"claims": 0, "downloads": 0}
+    return _page(
+        None,
+        request,
+        "",
+        "admin_products.html",
+        {
+            "authed": authed,
+            "products": products,
+            "stats": stats,
+            "ok": ok,
+            "err": err,
+            "admin_base": ADMIN_BASE,
+        },
+    )
+
+
+@app.post(ADMIN_BASE + "/products/{pid}/toggle")
+def admin_product_toggle(pid: int, request: Request):
+    if not _admin_authed(request):
+        return RedirectResponse(ADMIN_BASE, status_code=303)
+    product = store.get_product_by_id(pid)
+    if not product:
+        return _admin_products_redirect("商品不存在", ok=False)
+    active = not bool(product.get("active"))
+    store.update_product(pid, active=active)
+    return _admin_products_redirect(f"已{'上架' if active else '下架'}「{product.get('title') or ''}」")
+
+
+@app.post(ADMIN_BASE + "/products/{pid}/price")
+def admin_product_price(pid: int, request: Request, price: str = Form("")):
+    if not _admin_authed(request):
+        return RedirectResponse(ADMIN_BASE, status_code=303)
+    product = store.get_product_by_id(pid)
+    if not product:
+        return _admin_products_redirect("商品不存在", ok=False)
+    try:
+        cents = round(float((price or "").strip()) * 100)
+    except (TypeError, ValueError):
+        return _admin_products_redirect("价格请填数字，例如 9.90", ok=False)
+    if cents < 0:
+        return _admin_products_redirect("价格不能是负数", ok=False)
+    store.update_product(pid, price_cents=cents)
+    return _admin_products_redirect(f"已把「{product.get('title') or ''}」价格改为 ¥{cents / 100:.2f}")
 
 
 
