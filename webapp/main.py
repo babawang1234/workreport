@@ -1318,14 +1318,36 @@ def privacy_page(request: Request):
     return _page(info, request, "", "privacy.html")
 
 
+@app.get("/tip", response_class=HTMLResponse)
+def tip_page(request: Request):
+    """赞赏页：全站免费，愿意的话可以扫码随意打赏，不换任何功能。"""
+    info, _ = _session(request)
+    store.record_tip_view()
+    return _page(
+        info,
+        request,
+        "",
+        "tip.html",
+        {
+            "alipay_qr_url": _qr_url(settings.alipay_qr),
+            "wechat_qr_url": _qr_url(settings.wechat_qr),
+        },
+    )
+
+
 # ------------------------------------------------------------------ 管理后台
 @app.get(ADMIN_BASE, response_class=HTMLResponse)
 def admin_page(request: Request, ok: str = "", err: str = ""):
     authed = _admin_authed(request)
     orders: list[dict] = []
     summary = {"pending": 0, "paid": 0, "pending_amount": 0, "paid_amount": 0}
+    tips = {"total": 0, "today": 0}
     if authed:
         orders, summary = _orders_snapshot()
+        try:
+            tips = store.tip_stats()
+        except Exception:
+            tips = {"total": 0, "today": 0}
     return templates.TemplateResponse(
         request,
         "admin.html",
@@ -1334,6 +1356,7 @@ def admin_page(request: Request, ok: str = "", err: str = ""):
             "authed": authed,
             "orders": orders,
             "summary": summary,
+            "tips": tips,
             "ok": ok,
             "err": err,
             "site_url": settings.site_url,

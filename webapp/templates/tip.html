@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% block title %}赞赏支持 · 智报{% endblock %}
+{% block content %}
+<section class="page-head reveal">
+  <div>
+    <span class="eyebrow">Say thanks</span>
+    <h1>请我喝杯咖啡</h1>
+    <p class="muted">智报一直全站免费：没有会员、没有次数限制、导出不加水印。</p>
+  </div>
+</section>
+
+<div class="grid reveal">
+  <section class="card">
+    <h2 class="card-title">如果它替你省下了写周报的时间</h2>
+    <p class="muted">周报这件事，通常要花掉半小时到一小时。如果智报帮你把这段时间省下来了，可以用下面的二维码随意打赏一点，金额不限，一块两块都是心意。</p>
+    <p class="muted small">不打赏也完全不影响使用：所有功能、所有次数、以后新增的功能，都还是免费。</p>
+    <a class="btn ghost" href="/write">回去写周报</a>
+  </section>
+
+  <section class="stack">
+    <div class="card qr-card">
+      <h2 class="card-title">微信扫码</h2>
+      {% if wechat_qr_url %}
+      <img class="qr-img" src="{{ wechat_qr_url }}" alt="微信赞赏二维码">
+      <p class="muted small">打开微信 → 扫一扫 → 输入金额</p>
+      {% else %}
+      <p class="muted small">微信收款码还没上传，可先用支付宝。</p>
+      {% endif %}
+    </div>
+    <div class="card qr-card">
+      <h2 class="card-title">支付宝扫码</h2>
+      {% if alipay_qr_url %}
+      <img class="qr-img" src="{{ alipay_qr_url }}" alt="支付宝赞赏二维码">
+      <p class="muted small">打开支付宝 → 扫一扫 → 输入金额</p>
+      {% else %}
+      <p class="muted small">支付宝收款码还没上传，可先用微信。</p>
+      {% endif %}
+    </div>
+  </section>
+</div>
+
+<section class="card reveal">
+  <h2 class="card-title">关于赞赏，说清楚三件事</h2>
+  <ul class="tip-list">
+    <li><b>赞赏不是购买</b>打赏不换取任何次数、功能或特权，免费的部分不会因此减少。</li>
+    <li><b>站内不接触你的支付信息</b>扫码后在你自己的微信或支付宝里完成付款，智报不收集、不保存任何支付资料。</li>
+    <li><b>不强制、不提醒</b>只在这个页面出现，写周报的地方不会有任何弹窗或催付提示。</li>
+  </ul>
+</section>
+{% endblock %}

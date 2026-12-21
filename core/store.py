@@ -99,6 +99,12 @@ CREATE TABLE IF NOT EXISTS promo_clicks (
     placement  TEXT NOT NULL DEFAULT '',
     ts         TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS tip_events (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    kind       TEXT NOT NULL DEFAULT 'view',
+    ts         TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_tip_events_ts ON tip_events(ts);
 CREATE INDEX IF NOT EXISTS idx_sessions_code ON sessions(code);
 CREATE INDEX IF NOT EXISTS idx_reports_code ON reports(code);
 CREATE INDEX IF NOT EXISTS idx_orders_status ON orders(status);
@@ -830,5 +836,28 @@ def add_promo_click(unit_id: int, placement: str = "") -> None:
             )
     except Exception:
         pass
+
+
+def record_tip_view(kind: str = "view") -> None:
+    try:
+        with _conn() as conn:
+            conn.execute("INSERT INTO tip_events (kind, ts) VALUES (?,?)", ((kind or "view")[:20], _now()))
+    except Exception:
+        pass
+
+
+def tip_stats() -> dict:
+    """赞赏页访问量与今日访问量，用于后台看效果。"""
+    today = datetime.now().strftime("%Y-%m-%d")
+    with _conn() as conn:
+        total = conn.execute("SELECT COUNT(*) AS c FROM tip_events WHERE kind = 'view'").fetchone()
+        today_row = conn.execute(
+            "SELECT COUNT(*) AS c FROM tip_events WHERE kind = 'view' AND ts LIKE ?", (today + "%",)
+        ).fetchone()
+    return {
+        "total": int((total or {}).get("c") or 0),
+        "today": int((today_row or {}).get("c") or 0),
+    }
+
 
 
