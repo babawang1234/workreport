@@ -53,17 +53,19 @@ def _as_bool(value: str, default: bool = True) -> bool:
 
 
 def _default_qr() -> str:
-    """未配置 ALIPAY_QR 时，若仓库内有收款码图片则直接使用。"""
-    for name in ("alipay_qr.png", "alipay_qr.jpg"):
-        if (ROOT_DIR / "assets" / name).exists():
-            return f"assets/{name}"
+    """未配置 ALIPAY_QR 时，若仓库内有收款码图片则直接使用（私密目录优先）。"""
+    for folder in ("private/qr", "assets"):
+        for name in ("alipay_qr.png", "alipay_qr.jpg"):
+            if (ROOT_DIR / folder / name).exists():
+                return f"{folder}/{name}"
     return ""
 
 
 def _default_wechat_qr() -> str:
-    for name in ("wechat_qr.png", "wechat_qr.jpg", "wechat_qr.jpeg"):
-        if (ROOT_DIR / "assets" / name).exists():
-            return f"assets/{name}"
+    for folder in ("private/qr", "assets"):
+        for name in ("wechat_qr.png", "wechat_qr.jpg", "wechat_qr.jpeg"):
+            if (ROOT_DIR / folder / name).exists():
+                return f"{folder}/{name}"
     return ""
 
 

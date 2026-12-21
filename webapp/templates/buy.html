@@ -48,7 +48,7 @@
         <img class="qr-img" src="{{ alipay_qr_url }}" alt="支付宝收款码">
         <p class="qr-caption"><span class="qr-live"></span>支付宝扫码 · 支持花呗 / 余额</p>
         {% else %}
-        <div class="alert warn">支付宝收款码未就绪：请把图片放到 assets/alipay_qr.png，或配置 ALIPAY_QR。</div>
+        <div class="alert warn">支付宝收款码未就绪：请把图片放到 private/qr/alipay_qr.png，或配置 ALIPAY_QR。</div>
         {% endif %}
       </div>
 
@@ -57,7 +57,7 @@
         <img class="qr-img" src="{{ wechat_qr_url }}" alt="微信收款码">
         <p class="qr-caption"><span class="qr-live"></span>微信扫码 · 支持零钱 / 银行卡</p>
         {% else %}
-        <div class="alert warn">微信收款码未就绪：请把图片放到 assets/wechat_qr.png，或配置 WECHAT_QR。</div>
+        <div class="alert warn">微信收款码未就绪：请把图片放到 private/qr/wechat_qr.png，或配置 WECHAT_QR。</div>
         {% endif %}
       </div>
 

@@ -228,14 +228,17 @@ def _qr_file(value: str = "") -> Path | None:
     return path if path.is_file() else None
 
 
-def _qr_url(value: str = "") -> str:
-    qr = (value or "").strip()
-    if not qr:
+def _qr_link(channel: str) -> str:
+    """收款码地址：外链原样返回，本地文件走 /qr/{channel} 按需读取，不再放进公开静态目录。"""
+    if channel not in ("alipay", "wechat"):
         return ""
-    if qr.startswith("http://") or qr.startswith("https://"):
-        return qr
-    path = _qr_file(qr)
-    return f"/static/assets/{quote(path.name)}" if path else ""
+    value = (settings.alipay_qr if channel == "alipay" else settings.wechat_qr) or ""
+    value = value.strip()
+    if not value:
+        return ""
+    if value.startswith(("http://", "https://")):
+        return value
+    return f"/qr/{channel}"
 
 
 def _title_of(record: dict) -> str:
@@ -1167,8 +1170,8 @@ def buy_page(request: Request):
         "buy.html",
         {
             "plans": plan_cards,
-            "alipay_qr_url": _qr_url(settings.alipay_qr),
-            "wechat_qr_url": _qr_url(settings.wechat_qr),
+            "alipay_qr_url": _qr_link("alipay"),
+            "wechat_qr_url": _qr_link("wechat"),
             "support_wechat": settings.support_wechat,
             "support_text": settings.support_text,
             "auto_confirm": payments.gateway_ready(),
@@ -1204,7 +1207,7 @@ async def api_create_order(request: Request):
         )
         pay_url = result.pay_url if result.ok else ""
 
-    qr = _qr_url(settings.alipay_qr if channel == "alipay" else settings.wechat_qr)
+    qr = _qr_link(channel)
     return JSONResponse(
         {
             "order_no": order_no,
@@ -1237,7 +1240,7 @@ def api_get_order(order_no: str, request: Request):
 
     paid = order["status"] == "paid" and bool(order["code"])
     channel = order.get("channel") or "alipay"
-    qr = _qr_url(settings.alipay_qr if channel == "alipay" else settings.wechat_qr)
+    qr = _qr_link(channel)
     return {
         "order_no": order["order_no"],
         "plan_name": order["plan_name"],
@@ -1343,19 +1346,19 @@ def tip_page(request: Request):
     )
 
 
-@app.get("/api/tip/qr/{channel}")
-def api_tip_qr(channel: str):
-    """点击后才返回收款码图片，避免收款码长期暴露在页面源码里。"""
+def _qr_response(channel: str, record: bool = False) -> Response:
+    """按需返回收款码图片；record=True 时记一次展开事件。"""
     if channel not in ("wechat", "alipay"):
         raise HTTPException(status_code=404, detail="收款码不存在")
     value = settings.wechat_qr if channel == "wechat" else settings.alipay_qr
     path = _qr_file(value)
-    if path is None and (value or "").startswith("http"):
-        return RedirectResponse(value, status_code=302)
+    if path is None and (value or "").strip().startswith("http"):
+        return RedirectResponse(value.strip(), status_code=302)
     if path is None:
         raise HTTPException(status_code=404, detail="收款码不存在")
+    if record:
+        store.record_tip_view("reveal_" + channel)
     media = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp"}
-    store.record_tip_view("reveal_" + channel)
     return Response(
         content=path.read_bytes(),
         media_type=media.get(path.suffix.lower(), "image/png"),
@@ -1364,6 +1367,18 @@ def api_tip_qr(channel: str):
             "X-Robots-Tag": "noindex, nofollow",
         },
     )
+
+
+@app.get("/api/tip/qr/{channel}")
+def api_tip_qr(channel: str):
+    """点击后才返回收款码图片，避免收款码长期暴露在页面源码里。"""
+    return _qr_response(channel, record=True)
+
+
+@app.get("/qr/{channel}")
+def qr_image(channel: str):
+    """收款码图片（不出现在公开静态目录，也不与赞赏页统计混在一起）。"""
+    return _qr_response(channel)
 
 
 # ------------------------------------------------------------------ 管理后台
