@@ -346,11 +346,38 @@ def robots_txt():
 
 @app.get("/sitemap.xml")
 def sitemap_xml():
-    path = MARKETING_DIR / "sitemap.xml"
-    if not path.is_file():
-        raise HTTPException(status_code=404, detail="sitemap 不存在")
-    return FileResponse(
-        path,
+    """动态生成 sitemap：营销长尾页按文件改动时间给 lastmod，商店与商品页自动带上。"""
+    base = (settings.site_url or "").rstrip("/") or "https://zhibaozb.top"
+    today = datetime.now().strftime("%Y-%m-%d")
+    entries: list[tuple[str, str, str, str]] = [("/", today, "1.0", "weekly")]
+
+    try:
+        slugs = [row["slug"] for row in store.list_products()]
+    except Exception:
+        slugs = []
+    if slugs:
+        entries.append(("/store", today, "0.9", "weekly"))
+        for slug in slugs:
+            entries.append((f"/store/{slug}", today, "0.8", "monthly"))
+
+    for path in sorted(MARKETING_DIR.glob("*.html")):
+        if path.name == "index.html":
+            continue
+        stamp = datetime.fromtimestamp(path.stat().st_mtime).strftime("%Y-%m-%d")
+        entries.append((f"/{path.name}", stamp, "0.8", "monthly"))
+
+    parts = [
+        '<?xml version="1.0" encoding="UTF-8"?>',
+        '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
+    ]
+    for loc, lastmod, priority, freq in entries:
+        parts.append(
+            f"  <url><loc>{base}{loc}</loc><lastmod>{lastmod}</lastmod>"
+            f"<changefreq>{freq}</changefreq><priority>{priority}</priority></url>"
+        )
+    parts.append("</urlset>")
+    return Response(
+        content="\n".join(parts) + "\n",
         media_type="application/xml",
         headers={"Cache-Control": "no-cache, max-age=0, must-revalidate"},
     )
