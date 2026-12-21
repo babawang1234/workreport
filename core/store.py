@@ -166,6 +166,21 @@ def create_codes(
     return created
 
 
+def ensure_code(code: str, uses: int = -1, note: str = "") -> None:
+    """确保某个兑换码存在（不存在则创建一条永久有效的码），已存在则直接返回。"""
+    code = _normalize(code)
+    if not code:
+        return
+    with _conn() as conn:
+        if conn.execute("SELECT 1 FROM codes WHERE code = ?", (code,)).fetchone():
+            return
+        conn.execute(
+            "INSERT INTO codes (code, total, used, note, active, expires_at, created_at)"
+            " VALUES (?,?,?,?,1,?,?)",
+            (code, int(uses), 0, note or "免费模式", None, _now()),
+        )
+
+
 def _code_row(conn, code: str) -> dict | None:
     return conn.execute("SELECT * FROM codes WHERE code = ?", (_normalize(code),)).fetchone()
 

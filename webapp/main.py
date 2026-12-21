@@ -101,12 +101,35 @@ async def ensure_visitor(request: Request, call_next):
     if is_new:
         visitor = secrets.token_hex(16)
     request.state.visitor = visitor
+
+    # 全站免费：没有会话 cookie 的访客直接用浏览器标识开一个无限次账号
+    free_token = ""
+    if settings.free_mode and not request.cookies.get(COOKIE_NAME) and not _admin_authed(request):
+        code = "FREE-" + visitor[:10].upper()
+        token = "free_" + visitor
+        try:
+            store.ensure_code(code, -1, "免费模式（按浏览器自动创建）")
+            if store.activate(code, token).ok:
+                request.state.free_token = token
+                free_token = token
+        except Exception:
+            free_token = ""
+
     response = await call_next(request)
     if is_new:
         response.set_cookie(
             VISITOR_COOKIE,
             visitor,
             max_age=COOKIE_MAX_AGE * 3,
+            httponly=True,
+            samesite="lax",
+            path="/",
+        )
+    if free_token:
+        response.set_cookie(
+            COOKIE_NAME,
+            free_token,
+            max_age=COOKIE_MAX_AGE,
             httponly=True,
             samesite="lax",
             path="/",
@@ -119,7 +142,7 @@ def _visitor(request: Request) -> str:
 
 
 def _session(request: Request) -> tuple[dict | None, str | None]:
-    token = request.cookies.get(COOKIE_NAME)
+    token = request.cookies.get(COOKIE_NAME) or getattr(request.state, "free_token", "")
     if not token:
         return None, None
     return store.session_info(token), token
@@ -331,6 +354,8 @@ def guide_page(request: Request):
 
 @app.get("/activate", response_class=HTMLResponse)
 def activate_page(request: Request, code: str = ""):
+    if settings.free_mode:
+        return RedirectResponse("/write", status_code=303)
     info, _ = _session(request)
     if info and not code:
         return RedirectResponse("/write", status_code=302)
@@ -350,6 +375,8 @@ def activate_page(request: Request, code: str = ""):
 
 @app.post("/activate", response_class=HTMLResponse)
 def activate_submit(request: Request, code: str = Form("")):
+    if settings.free_mode:
+        return RedirectResponse("/write", status_code=303)
     info, token = _session(request)
     result = store.activate(code, token or "")
     if not result.ok:
@@ -409,9 +436,18 @@ def write_page(request: Request):
     )
 
 
+def _client_ip(request: Request) -> str:
+    """取真实客户端 IP：Cloudflare / 反代头优先，最后退回连接地址。"""
+    for header in ("cf-connecting-ip", "x-real-ip", "x-forwarded-for"):
+        value = (request.headers.get(header) or "").strip()
+        if value:
+            return value.split(",")[0].strip()
+    return (request.client.host if request.client else "") or "anonymous"
+
+
 def _import_rate_limit(request: Request) -> None:
     """素材导入按 IP 限流：试用用户也能用，但防止匿名刷解析/视觉额度。"""
-    ip = (request.headers.get("x-real-ip") or (request.client.host if request.client else "")).strip() or "anonymous"
+    ip = _client_ip(request)
     now_ts = time.time()
     hits = [t for t in _IMPORT_HITS.get(ip, []) if now_ts - t < _IMPORT_WINDOW]
     if len(hits) >= _IMPORT_LIMIT:
@@ -428,7 +464,7 @@ async def api_generate(request: Request):
     trial_mode = not info
     visitor = _visitor(request)
 
-    ip = (request.headers.get("x-real-ip") or (request.client.host if request.client else "")).strip()
+    ip = _client_ip(request)
     now_ts = time.time()
     hits = [t for t in _GEN_HITS.get(ip, []) if now_ts - t < _GEN_WINDOW]
     if len(hits) >= _GEN_LIMIT:
@@ -559,7 +595,7 @@ async def api_generate(request: Request):
 @app.post("/api/transcribe")
 async def api_transcribe(request: Request, file: UploadFile = File(...)):
     """语音转文字：前端按住说话录音上传，返回识别文本，供填入输入框后生成。"""
-    ip = (request.headers.get("x-real-ip") or (request.client.host if request.client else "")).strip()
+    ip = _client_ip(request)
     now_ts = time.time()
     hits = [t for t in _ASR_HITS.get(ip, []) if now_ts - t < _ASR_WINDOW]
     if len(hits) >= _ASR_LIMIT:
@@ -790,7 +826,7 @@ async def api_aggregate(request: Request):
     """一键汇总：把本周期内的多份汇报提炼成月报或季度总结。"""
     info, token = _api_auth(request)
 
-    ip = (request.headers.get("x-real-ip") or (request.client.host if request.client else "")).strip()
+    ip = _client_ip(request)
     now_ts = time.time()
     hits = [t for t in _GEN_HITS.get(ip, []) if now_ts - t < _GEN_WINDOW]
     if len(hits) >= _GEN_LIMIT:
@@ -1113,6 +1149,8 @@ def report_delete(report_id: int, request: Request):
 # ------------------------------------------------------------------ 购买次数
 @app.get("/buy", response_class=HTMLResponse)
 def buy_page(request: Request):
+    if settings.free_mode:
+        return RedirectResponse("/write", status_code=303)
     info, _token = _session(request)
     plan_cards = [{**plan, "price_label": yuan(plan["price"])} for plan in PLANS]
     return _page(
@@ -1133,6 +1171,8 @@ def buy_page(request: Request):
 
 @app.post("/api/orders")
 async def api_create_order(request: Request):
+    if settings.free_mode:
+        raise HTTPException(status_code=400, detail="全站已免费，无需购买")
     try:
         body = await request.json()
     except Exception:

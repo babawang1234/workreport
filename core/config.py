@@ -44,6 +44,14 @@ def _secret(name: str, default: str = "") -> str:
     return default
 
 
+def _as_bool(value: str, default: bool = True) -> bool:
+    """把 "0/false/off/no" 视为 False，其余（含空值）视为 True。"""
+    text = (value or "").strip().lower()
+    if not text:
+        return default
+    return text not in ("0", "false", "off", "no")
+
+
 def _default_qr() -> str:
     """未配置 ALIPAY_QR 时，若仓库内有收款码图片则直接使用。"""
     for name in ("alipay_qr.png", "alipay_qr.jpg"):
@@ -88,6 +96,7 @@ class Settings:
     vision_api_key: str
     vision_base_url: str
     vision_model: str
+    free_mode: bool
 
 
 @lru_cache(maxsize=1)
@@ -121,6 +130,7 @@ def get_settings() -> Settings:
         vision_api_key=_secret("VISION_API_KEY") or _secret("ASR_API_KEY") or _secret("LLM_API_KEY"),
         vision_base_url=_secret("VISION_BASE_URL", "https://open.bigmodel.cn/api/paas/v4"),
         vision_model=_secret("VISION_MODEL", "glm-4v-flash"),
+        free_mode=_as_bool(_secret("FREE_MODE", "1"), True),
     )
 
 

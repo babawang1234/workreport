@@ -25,7 +25,7 @@
     "operatingSystem": "Web",
     "url": "https://zhibaozb.top/",
     "description": "粘贴工作碎片，20 秒生成结构清晰的日报、周报、月报，13 种岗位话术，可直接提交。",
-    "offers": {"@type": "Offer", "price": "9.9", "priceCurrency": "CNY"},
+    "offers": {"@type": "Offer", "price": "0", "priceCurrency": "CNY"},
     "inLanguage": "zh-CN"
   }
   </script>
@@ -37,7 +37,7 @@
       {"@type": "Question", "name": "周报怎么写才不像流水账？", "acceptedAnswer": {"@type": "Answer", "text": "按四个模块写：本周成果（带数据和结果）、问题与风险（卡点与已试方案）、下周计划（3-5 条有交付物）、需要的支持（要谁配合）。不要按时间罗列动作。"}},
       {"@type": "Question", "name": "AI 写的周报能直接用吗？", "acceptedAnswer": {"@type": "Answer", "text": "只使用你提供的信息，不会编造数据；缺少数据的地方会标注【待补充】，补上后即可直接提交。"}},
       {"@type": "Question", "name": "生成一份周报要多久？", "acceptedAnswer": {"@type": "Answer", "text": "粘贴工作碎片后通常 20 秒左右出四模块成稿，可导出 Word。"}},
-      {"@type": "Question", "name": "需要注册账号吗？", "acceptedAnswer": {"@type": "Answer", "text": "不需要。兑换码就是账号，换设备输入同一个码即可同步全部报告。"}},
+      {"@type": "Question", "name": "需要注册账号吗？", "acceptedAnswer": {"@type": "Answer", "text": "不需要。全站免费，打开就能生成，报告自动保存在当前浏览器。"}},
       {"@type": "Question", "name": "支持哪些岗位和汇报类型？", "acceptedAnswer": {"@type": "Answer", "text": "支持 13 种岗位话术和日报、周报、月报、季度总结四种类型。"}}
     ]
   }
@@ -63,14 +63,12 @@
     </a>
     <nav class="nav">
       <a href="#flow">怎么用</a>
-      <a href="#pricing">价格</a>
       <a href="zhoubao-moban.html">周报模板</a>
       <a href="zhoubao-fanwen.html">周报范文</a>
       <a href="ribao-fanwen.html">日报范文</a>
     </nav>
     <div class="top-right">
-      <a class="btn primary sm" href="/activate">免费试用</a>
-      <a class="link-muted" href="/activate">兑换码激活</a>
+      <a class="btn primary sm" href="/write">免费使用</a>
     </div>
   </div>
 </header>
@@ -86,9 +84,8 @@
     </h1>
     <p class="hero-sub">聊天记录、待办清单、随口说的话，整段粘进来。<br>自动梳理成结构清晰、可直接提交的日报 / 周报 / 月报。</p>
     <div class="hero-actions">
-      <a class="btn primary lg" href="/write">免费试用，无需注册</a>
-      <a class="btn ghost lg" href="#pricing">查看价格与购买</a>
-      <a class="hero-link" href="/activate">我有兑换码</a>
+      <a class="btn primary lg" href="/write">免费使用，无需注册</a>
+      <a class="hero-link" href="/guide">周报怎么写</a>
     </div>
     <div class="hero-stats">
       <div><b data-count="13">13</b><span>岗位话术风格</span></div>
@@ -272,56 +269,6 @@
   </div>
 </section>
 
-<section class="reveal carousel" id="pricing" data-per="2">
-  <div class="price-pin">
-    <div class="section-head">
-      <span class="eyebrow">Pricing</span>
-      <h2>按次购买，最低 0.99 元一份</h2>
-    </div>
-    <div class="carousel-viewport">
-      <div class="plan-grid" id="plan-track">
-        <a class="plan-card" href="/buy">
-          <span class="plan-badge hidden">占位</span>
-          <span class="plan-name">体验版</span>
-          <span class="plan-price"><em>¥</em>9.9</span>
-          <span class="plan-uses">10 次生成</span>
-          <span class="plan-desc">先试 10 份，够用两个月</span>
-        </a>
-        <a class="plan-card featured" href="/buy">
-          <span class="plan-badge">最受欢迎</span>
-          <span class="plan-name">标准版</span>
-          <span class="plan-price"><em>¥</em>29</span>
-          <span class="plan-uses">40 次生成</span>
-          <span class="plan-desc">单份 0.73 元，长期写周报选它</span>
-        </a>
-        <a class="plan-card" href="/buy">
-          <span class="plan-badge hidden">占位</span>
-          <span class="plan-name">专业版</span>
-          <span class="plan-price"><em>¥</em>69</span>
-          <span class="plan-uses">120 次生成</span>
-          <span class="plan-desc">日均一份，够用小半年</span>
-        </a>
-        <a class="plan-card" href="/buy">
-          <span class="plan-badge hidden">占位</span>
-          <span class="plan-name">团队版</span>
-          <span class="plan-price"><em>¥</em>199</span>
-          <span class="plan-uses">400 次生成</span>
-          <span class="plan-desc">小组分摊，人均更省</span>
-        </a>
-      </div>
-    </div>
-    <div class="carousel-nav">
-      <button type="button" class="carousel-arrow" data-dir="-1" aria-label="上一页">←</button>
-      <div class="carousel-dots" id="price-dots" role="tablist" aria-label="套餐翻页"></div>
-      <button type="button" class="carousel-arrow" data-dir="1" aria-label="下一页">→</button>
-    </div>
-    <div class="pricing-foot">
-      <a class="btn primary lg" href="/buy">去付款，选择套餐</a>
-      <span class="muted small">支持支付宝 / 微信 · 到账后自动出码</span>
-    </div>
-  </div>
-</section>
-
 <section class="reveal" id="sample">
   <div class="section-head">
     <span class="eyebrow">Samples</span>
@@ -359,20 +306,20 @@
     <p class="muted"><b>周报怎么写才不像流水账？</b><br>按四个模块写：成果（带数据）、问题与风险（卡点与已试方案）、下周计划（3–5 条有交付物）、需要的支持。不要按时间罗列动作。</p>
     <p class="muted"><b>AI 写的周报能直接用吗？</b><br>只使用你提供的信息，不编造数据；缺数据会标注【待补充】，补上即可提交。</p>
     <p class="muted"><b>生成一份要多久？</b><br>通常 20 秒左右出四模块成稿，可导出 Word。</p>
-    <p class="muted"><b>需要注册账号吗？</b><br>不需要，兑换码就是账号，换设备输入同一个码即可同步全部报告。</p>
+    <p class="muted"><b>需要注册账号吗？</b><br>不需要，全站免费，打开就能生成，报告自动保存在当前浏览器。</p>
     <p class="muted"><b>工作内容会被泄露吗？</b><br>内容仅用于本次生成，不用于训练，不做对外共享。</p>
   </div>
 </section>
 
 <section class="reveal">
   <div class="pricing-foot">
-    <a class="btn primary lg" href="/write">现在就试一份，20 秒后交差</a>
-    <span class="muted small">免费试用 · 无需注册</span>
+    <a class="btn primary lg" href="/write">免费开始写，20 秒后交差</a>
+    <span class="muted small">全站免费 · 无需注册 · 报告自动保存</span>
   </div>
 </section>
 </main>
 
-<footer class="foot">智报 · 兑换码即账号，换设备输入同一个码即可同步全部报告 · <a href="zhoubao-moban.html">周报模板</a> · <a href="zhoubao-fanwen.html">周报范文</a> · <a href="ribao-fanwen.html">日报范文</a> · <a href="yuebao-fanwen.html">月报范文</a> · <a href="jidu-zongjie.html">季度总结</a> · <a href="zhoubao-kaitou.html">周报开头</a> · <a href="shuzhi-baogao.html">述职报告</a> · <a href="zongjie-kaitou-jiewei.html">总结开头结尾</a> · <a href="shixi-zhoubao-fanwen.html">实习周报</a> · <a href="gongzuo-zongjie.html">工作总结</a> · <a href="ai-zhoubao.html">智能周报 / AI 日报</a></footer>
+<footer class="foot">智报 · 全站免费 · 无需注册 · 报告自动保存 · <a href="zhoubao-moban.html">周报模板</a> · <a href="zhoubao-fanwen.html">周报范文</a> · <a href="ribao-fanwen.html">日报范文</a> · <a href="yuebao-fanwen.html">月报范文</a> · <a href="jidu-zongjie.html">季度总结</a> · <a href="zhoubao-kaitou.html">周报开头</a> · <a href="shuzhi-baogao.html">述职报告</a> · <a href="zongjie-kaitou-jiewei.html">总结开头结尾</a> · <a href="shixi-zhoubao-fanwen.html">实习周报</a> · <a href="gongzuo-zongjie.html">工作总结</a> · <a href="ai-zhoubao.html">智能周报 / AI 日报</a></footer>
 <script src="app.js"></script>
 </body>
 </html>

@@ -4,10 +4,10 @@
 <section class="page-head">
   <div>
     <h1>我的报告</h1>
-    <p class="muted">账号 {{ info.code }} · 在手机或电脑输入同一个兑换码，可看到全部历史报告</p>
+    <p class="muted">全站免费 · 报告自动保存在当前浏览器</p>
   </div>
   <div class="page-head-side">
-    <span class="quota-pill">{% if info.remaining < 0 %}剩余 无限 次{% else %}剩余 {{ info.remaining }} 次{% endif %}</span>
+    <span class="quota-pill">{% if settings.free_mode %}全站免费{% elif info.remaining < 0 %}剩余 无限 次{% else %}剩余 {{ info.remaining }} 次{% endif %}</span>
     <a class="btn primary sm" href="/write">写新汇报</a>
   </div>
 </section>

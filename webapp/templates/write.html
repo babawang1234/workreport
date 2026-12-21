@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block title %}写汇报 · 智报{% endblock %}
 {% block content %}
-{% if trial_mode %}
+{% if trial_mode and not settings.free_mode %}
 <section class="trial-banner">
   <span class="trial-badge">免费试用</span>
   <div>
@@ -28,7 +28,10 @@
     <p class="muted">把聊天记录、待办、口语描述整段粘进去，越真实越好。</p>
   </div>
   <div class="page-head-side">
-    {% if info %}
+    {% if settings.free_mode %}
+    <span class="quota-pill">全站免费</span>
+    <span class="muted small">无需注册，报告自动保存</span>
+    {% elif info %}
     <span class="quota-pill">{% if info.remaining < 0 %}剩余 无限 次{% else %}剩余 {{ info.remaining }} 次{% endif %}</span>
     <span class="muted small">兑换码 {{ info.code }}</span>
     {% else %}
@@ -188,7 +191,7 @@
       </div>
       <div id="result-actions" class="result-actions hidden">
         <button type="button" class="btn ghost" id="copy-btn">复制全文</button>
-        <a class="btn primary" href="/buy">购买次数，保存并微调</a>
+        <a class="btn primary" href="/reports">查看我的报告</a>
       </div>
       <p class="muted small" id="stream-tip">生成完成后会自动跳转到报告详情页，可以继续微调、导出 Word。</p>
     </div>
