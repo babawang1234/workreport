@@ -218,30 +218,6 @@ def _render_markdown(text: str) -> str:
     return md.markdown(html.escape(text or "", quote=False), extensions=["extra", "sane_lists"])
 
 
-def _qr_file(value: str = "") -> Path | None:
-    """收款码本地文件路径；配的是外链则返回 None。"""
-    qr = (value or "").strip()
-    if not qr or qr.startswith("http://") or qr.startswith("https://"):
-        return None
-    path = Path(qr)
-    if not path.is_absolute():
-        path = ROOT_DIR / qr
-    return path if path.is_file() else None
-
-
-def _qr_link(channel: str) -> str:
-    """收款码地址：外链原样返回，本地文件走 /qr/{channel} 按需读取，不再放进公开静态目录。"""
-    if channel not in ("alipay", "wechat"):
-        return ""
-    value = (settings.alipay_qr if channel == "alipay" else settings.wechat_qr) or ""
-    value = value.strip()
-    if not value:
-        return ""
-    if value.startswith(("http://", "https://")):
-        return value
-    return f"/qr/{channel}"
-
-
 def _title_of(record: dict) -> str:
     return f"{record.get('position', '')}{record.get('report_type', '')}（{record.get('period', '')}）".strip()
 
@@ -391,53 +367,14 @@ def guide_page(request: Request):
 
 
 @app.get("/activate", response_class=HTMLResponse)
-def activate_page(request: Request, code: str = ""):
-    if settings.free_mode:
-        return RedirectResponse("/write", status_code=303)
-    info, _ = _session(request)
-    if info and not code:
-        return RedirectResponse("/write", status_code=302)
-    trial_left = store.trial_left(_visitor(request), settings.trial_uses)
-    return _page(
-        info,
-        request,
-        "activate",
-        "activate.html",
-        {
-            "code_value": code.strip(),
-            "trial_left": trial_left,
-            "plans": [{**plan, "price_label": yuan(plan["price"])} for plan in PLANS],
-        },
-    )
+def activate_page():
+    """全站免费：不再提供兑换码激活页，直接回到写汇报。"""
+    return RedirectResponse("/write", status_code=303)
 
 
 @app.post("/activate", response_class=HTMLResponse)
-def activate_submit(request: Request, code: str = Form("")):
-    if settings.free_mode:
-        return RedirectResponse("/write", status_code=303)
-    info, token = _session(request)
-    result = store.activate(code, token or "")
-    if not result.ok:
-        return _page(
-            info,
-            request,
-            "activate",
-            "activate.html",
-            {"error": result.message, "code_value": (code or "").strip(),
-             "trial_left": store.trial_left(_visitor(request), settings.trial_uses),
-             "plans": [{**plan, "price_label": yuan(plan["price"])} for plan in PLANS]},
-            status_code=400,
-        )
-    response = RedirectResponse("/write", status_code=303)
-    response.set_cookie(
-        COOKIE_NAME,
-        result.token,
-        max_age=COOKIE_MAX_AGE,
-        httponly=True,
-        samesite="lax",
-        path="/",
-    )
-    return response
+def activate_submit():
+    return RedirectResponse("/write", status_code=303)
 
 
 @app.get("/logout")
@@ -1184,27 +1121,10 @@ def report_delete(report_id: int, request: Request):
     return RedirectResponse("/reports", status_code=303)
 
 
-# ------------------------------------------------------------------ 购买次数
+# ------------------------------------------------------------------ 旧的付费入口（全站免费后统一回写汇报页）
 @app.get("/buy", response_class=HTMLResponse)
-def buy_page(request: Request):
-    if settings.free_mode:
-        return RedirectResponse("/write", status_code=303)
-    info, _token = _session(request)
-    plan_cards = [{**plan, "price_label": yuan(plan["price"])} for plan in PLANS]
-    return _page(
-        info,
-        request,
-        "buy",
-        "buy.html",
-        {
-            "plans": plan_cards,
-            "alipay_qr_url": _qr_link("alipay"),
-            "wechat_qr_url": _qr_link("wechat"),
-            "support_wechat": settings.support_wechat,
-            "support_text": settings.support_text,
-            "auto_confirm": payments.gateway_ready(),
-        },
-    )
+def buy_page():
+    return RedirectResponse("/write", status_code=303)
 
 
 @app.post("/api/orders")
@@ -1235,7 +1155,7 @@ async def api_create_order(request: Request):
         )
         pay_url = result.pay_url if result.ok else ""
 
-    qr = _qr_link(channel)
+    qr = ""
     return JSONResponse(
         {
             "order_no": order_no,
@@ -1268,7 +1188,7 @@ def api_get_order(order_no: str, request: Request):
 
     paid = order["status"] == "paid" and bool(order["code"])
     channel = order.get("channel") or "alipay"
-    qr = _qr_link(channel)
+    qr = ""
     return {
         "order_no": order["order_no"],
         "plan_name": order["plan_name"],
@@ -1356,60 +1276,7 @@ def privacy_page(request: Request):
     return _page(info, request, "", "privacy.html")
 
 
-@app.get("/tip", response_class=HTMLResponse)
-def tip_page(request: Request):
-    """赞赏页：全站免费，愿意的话可以扫码随意打赏，不换任何功能。"""
-    info, _ = _session(request)
-    store.record_tip_view()
-    return _page(
-        info,
-        request,
-        "",
-        "tip.html",
-        {
-            # 收款码只给「有没有」，图片地址不写进 HTML，点击后才按需取
-            "has_wechat_qr": bool(settings.wechat_qr),
-            "has_alipay_qr": bool(settings.alipay_qr),
-        },
-    )
-
-
-def _qr_response(channel: str, record: bool = False) -> Response:
-    """按需返回收款码图片；record=True 时记一次展开事件。"""
-    if channel not in ("wechat", "alipay"):
-        raise HTTPException(status_code=404, detail="收款码不存在")
-    value = settings.wechat_qr if channel == "wechat" else settings.alipay_qr
-    path = _qr_file(value)
-    if path is None and (value or "").strip().startswith("http"):
-        return RedirectResponse(value.strip(), status_code=302)
-    if path is None:
-        raise HTTPException(status_code=404, detail="收款码不存在")
-    if record:
-        store.record_tip_view("reveal_" + channel)
-    media = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp"}
-    return Response(
-        content=path.read_bytes(),
-        media_type=media.get(path.suffix.lower(), "image/png"),
-        headers={
-            "Cache-Control": "no-store, no-cache, must-revalidate",
-            "X-Robots-Tag": "noindex, nofollow",
-        },
-    )
-
-
-@app.get("/api/tip/qr/{channel}")
-def api_tip_qr(channel: str):
-    """点击后才返回收款码图片，避免收款码长期暴露在页面源码里。"""
-    return _qr_response(channel, record=True)
-
-
-@app.get("/qr/{channel}")
-def qr_image(channel: str):
-    """收款码图片（不出现在公开静态目录，也不与赞赏页统计混在一起）。"""
-    return _qr_response(channel)
-
-
-# ------------------------------------------------------------------ 模板商店（虚拟商品，信任制自助领取）
+# ------------------------------------------------------------------ 模板下载（全部免费，直接下载）
 PRODUCT_DIR = ROOT_DIR / "private" / "products"
 
 
@@ -1452,14 +1319,10 @@ def _detail_blocks(detail: str) -> list[dict]:
     return blocks
 
 
-# 商品详情页的转化文案：价格锚点 + 适合/不适合，按 slug 配置，未配置的走通用兜底
-_PRODUCT_NOTES = {
-    "all-packs": "单买三份共 29.7 元",
-    "shuzhi-quantao": "含 12 页 PPT 大纲与 20 个答辩问题",
-}
+# 商品详情页文案：适合/不适合，按 slug 配置，未配置的走通用兜底
 _PRODUCT_AUDIENCE = {
     "ai-prompt-pack": ("已经在用 AI 写汇报，只是缺好提示词的人", "完全不用 AI、只想直接抄范文的人"),
-    "all-packs": ("周报、述职、AI 写作三件事都要用，想一次买齐的人", "只缺其中一份、平时只写周报的人"),
+    "all-packs": ("周报、述职、AI 写作三件事都要用，想一次下齐的人", "只缺其中一份、平时只写周报的人"),
     "weekly-report-pack": ("每周都要交周报，想省下措辞和结构时间的人", "不写周报，或已有自己成熟模板的人"),
     "shuzhi-pack": ("近期要述职，需要结构和范文打底的人", "短期没有述职安排，只想随便看看的人"),
     "shuzhi-quantao": ("马上要述职或晋升答辩，PPT 和问答得一起准备的人", "离述职还早，只想先了解结构的人"),
@@ -1472,7 +1335,6 @@ def _product_extras(product: dict) -> dict:
     fit_for, not_for = _PRODUCT_AUDIENCE.get(slug, _AUDIENCE_FALLBACK)
     return {
         "detail_blocks": _detail_blocks(product.get("detail") or ""),
-        "price_note": _PRODUCT_NOTES.get(slug, ""),
         "fit_for": fit_for,
         "not_for": not_for,
     }
@@ -1480,7 +1342,7 @@ def _product_extras(product: dict) -> dict:
 
 @app.get("/store", response_class=HTMLResponse)
 def store_page(request: Request):
-    """模板商店：卖的是成品模板文件，站内写作功能永久免费。"""
+    """模板下载：成品模板文件全部免费，直接下载，站内写作功能也不收费。"""
     info, _ = _session(request)
     try:
         products = store.list_products(only_active=True)
@@ -1510,16 +1372,13 @@ def store_item_page(request: Request, slug: str):
         {
             "product": product,
             **_product_extras(product),
-            # 收款码只给「有没有」，图片地址不写进 HTML，点击后才按需取
-            "has_wechat_qr": bool(settings.wechat_qr),
-            "has_alipay_qr": bool(settings.alipay_qr),
         },
     )
 
 
 @app.post("/store/{slug}/claim")
 def store_claim(request: Request, slug: str):
-    """信任制领取：点「我已付款」即记一次领取并直接给文件，不接支付回调。"""
+    """点「免费下载」记一次下载，然后 303 到文件下载地址。"""
     product = _product_or_404(slug)
     store.record_claim(
         product["id"],
@@ -1560,13 +1419,8 @@ def admin_page(request: Request, ok: str = "", err: str = ""):
     authed = _admin_authed(request)
     orders: list[dict] = []
     summary = {"pending": 0, "paid": 0, "pending_amount": 0, "paid_amount": 0}
-    tips = {"total": 0, "today": 0, "reveal": 0}
     if authed:
         orders, summary = _orders_snapshot()
-        try:
-            tips = store.tip_stats()
-        except Exception:
-            tips = {"total": 0, "today": 0, "reveal": 0}
     return templates.TemplateResponse(
         request,
         "admin.html",
@@ -1575,7 +1429,6 @@ def admin_page(request: Request, ok: str = "", err: str = ""):
             "authed": authed,
             "orders": orders,
             "summary": summary,
-            "tips": tips,
             "ok": ok,
             "err": err,
             "site_url": settings.site_url,
@@ -1751,23 +1604,6 @@ def admin_product_toggle(pid: int, request: Request):
     active = not bool(product.get("active"))
     store.update_product(pid, active=active)
     return _admin_products_redirect(f"已{'上架' if active else '下架'}「{product.get('title') or ''}」")
-
-
-@app.post(ADMIN_BASE + "/products/{pid}/price")
-def admin_product_price(pid: int, request: Request, price: str = Form("")):
-    if not _admin_authed(request):
-        return RedirectResponse(ADMIN_BASE, status_code=303)
-    product = store.get_product_by_id(pid)
-    if not product:
-        return _admin_products_redirect("商品不存在", ok=False)
-    try:
-        cents = round(float((price or "").strip()) * 100)
-    except (TypeError, ValueError):
-        return _admin_products_redirect("价格请填数字，例如 9.90", ok=False)
-    if cents < 0:
-        return _admin_products_redirect("价格不能是负数", ok=False)
-    store.update_product(pid, price_cents=cents)
-    return _admin_products_redirect(f"已把「{product.get('title') or ''}」价格改为 ¥{cents / 100:.2f}")
 
 
 

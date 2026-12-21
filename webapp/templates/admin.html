@@ -5,11 +5,11 @@
   <div>
     <span class="eyebrow">Admin</span>
     <h1>订单确认台</h1>
-    <p class="muted">用户扫码付款后，在这里核对到账并一键发放兑换码；页面每 30 秒自动刷新。</p>
+    <p class="muted">用户下单后，在这里核对并一键发放兑换码；页面每 30 秒自动刷新。</p>
   </div>
   <div class="page-head-side">
     {% if authed %}
-    <a class="btn ghost sm" href="{{ admin_base }}/products">模板商店</a>
+    <a class="btn ghost sm" href="{{ admin_base }}/products">模板下载</a>
     <a class="btn ghost sm" href="{{ admin_base }}/promo">推广位</a>
     <a class="btn ghost sm" href="{{ admin_base }}/logout">退出后台</a>
     {% endif %}
@@ -42,22 +42,17 @@
   <div class="admin-stat">
     <span>待确认订单</span>
     <b>{{ summary.pending }}</b>
-    <small>金额 ¥{{ '%.2f'|format(summary.pending_amount / 100) }}</small>
+    <small>共 {{ '%.2f'|format(summary.pending_amount / 100) }} 元</small>
   </div>
   <div class="admin-stat ok">
     <span>已发放订单</span>
     <b>{{ summary.paid }}</b>
-    <small>金额 ¥{{ '%.2f'|format(summary.paid_amount / 100) }}</small>
+    <small>共 {{ '%.2f'|format(summary.paid_amount / 100) }} 元</small>
   </div>
   <div class="admin-stat">
     <span>待确认中已催单</span>
     <b>{{ orders | selectattr('claimed') | list | length }}</b>
     <small>优先核对这部分</small>
-  </div>
-  <div class="admin-stat">
-    <span>赞赏页访问</span>
-    <b>{{ tips.total }}</b>
-    <small>今日 {{ tips.today }} 次 · 展开收款码 {{ tips.reveal }} 次</small>
   </div>
 </section>
 
@@ -84,7 +79,7 @@
         <tr class="{{ 'paid' if o.status == 'paid' else '' }}">
           <td class="mono">{{ o.order_no }}</td>
           <td>{{ o.plan_name }}<small class="muted"> · {{ o.uses }} 次</small></td>
-          <td class="mono">¥{{ o.amount_label }}</td>
+          <td class="mono">{{ o.amount_label }} 元</td>
           <td>{{ o.channel_label }}</td>
           <td class="mono small">{{ o.created_at }}</td>
           <td>
@@ -93,7 +88,7 @@
               <div class="mono small code-inline">{{ o.code }}</div>
             {% else %}
               <span class="admin-badge pending">待确认</span>
-              {% if o.claimed %}<div class="admin-claim">用户已点付款 · {{ o.remark }}</div>{% endif %}
+              {% if o.claimed %}<div class="admin-claim">用户已点确认</div>{% endif %}
             {% endif %}
           </td>
           <td>
