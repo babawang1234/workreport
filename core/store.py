@@ -847,16 +847,20 @@ def record_tip_view(kind: str = "view") -> None:
 
 
 def tip_stats() -> dict:
-    """赞赏页访问量与今日访问量，用于后台看效果。"""
+    """赞赏页访问量、今日访问量与收款码展开次数，用于后台看效果。"""
     today = datetime.now().strftime("%Y-%m-%d")
     with _conn() as conn:
         total = conn.execute("SELECT COUNT(*) AS c FROM tip_events WHERE kind = 'view'").fetchone()
         today_row = conn.execute(
             "SELECT COUNT(*) AS c FROM tip_events WHERE kind = 'view' AND ts LIKE ?", (today + "%",)
         ).fetchone()
+        reveal = conn.execute(
+            "SELECT COUNT(*) AS c FROM tip_events WHERE kind LIKE ?", ("reveal_%",)
+        ).fetchone()
     return {
         "total": int((total or {}).get("c") or 0),
         "today": int((today_row or {}).get("c") or 0),
+        "reveal": int((reveal or {}).get("c") or 0),
     }
 
 

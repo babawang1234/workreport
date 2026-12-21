@@ -12,28 +12,30 @@
 <div class="grid reveal">
   <section class="card">
     <h2 class="card-title">如果它替你省下了写周报的时间</h2>
-    <p class="muted">周报这件事，通常要花掉半小时到一小时。如果智报帮你把这段时间省下来了，可以用下面的二维码随意打赏一点，金额不限，一块两块都是心意。</p>
+    <p class="muted">周报这件事，通常要花掉半小时到一小时。如果智报帮你把这段时间省下来了，可以点开下面的收款码随意打赏一点，金额不限，一块两块都是心意。</p>
     <p class="muted small">不打赏也完全不影响使用：所有功能、所有次数、以后新增的功能，都还是免费。</p>
     <a class="btn ghost" href="/write">回去写周报</a>
   </section>
 
   <section class="stack">
-    <div class="card qr-card">
-      <h2 class="card-title">微信扫码</h2>
-      {% if wechat_qr_url %}
-      <img class="qr-img" src="{{ wechat_qr_url }}" alt="微信赞赏二维码">
-      <p class="muted small">打开微信 → 扫一扫 → 输入金额</p>
+    <div class="card qr-card" data-qr="wechat">
+      <h2 class="card-title">微信赞赏</h2>
+      {% if has_wechat_qr %}
+      <button type="button" class="btn primary qr-reveal" data-qr-btn="wechat">点开微信收款码</button>
+      <img class="qr-img hidden" id="qr-wechat" alt="微信赞赏二维码">
+      <p class="muted small" id="qr-wechat-tip">为避免收款码长期公开，点击后才显示，可随时收起。</p>
       {% else %}
-      <p class="muted small">微信收款码还没上传，可先用支付宝。</p>
+      <p class="muted small">微信收款码还没配置，可先用支付宝。</p>
       {% endif %}
     </div>
-    <div class="card qr-card">
-      <h2 class="card-title">支付宝扫码</h2>
-      {% if alipay_qr_url %}
-      <img class="qr-img" src="{{ alipay_qr_url }}" alt="支付宝赞赏二维码">
-      <p class="muted small">打开支付宝 → 扫一扫 → 输入金额</p>
+    <div class="card qr-card" data-qr="alipay">
+      <h2 class="card-title">支付宝赞赏</h2>
+      {% if has_alipay_qr %}
+      <button type="button" class="btn primary qr-reveal" data-qr-btn="alipay">点开支付宝收款码</button>
+      <img class="qr-img hidden" id="qr-alipay" alt="支付宝赞赏二维码">
+      <p class="muted small" id="qr-alipay-tip">为避免收款码长期公开，点击后才显示，可随时收起。</p>
       {% else %}
-      <p class="muted small">支付宝收款码还没上传，可先用微信。</p>
+      <p class="muted small">支付宝收款码还没配置，可先用微信。</p>
       {% endif %}
     </div>
   </section>
@@ -47,4 +49,45 @@
     <li><b>不强制、不提醒</b>只在这个页面出现，写周报的地方不会有任何弹窗或催付提示。</li>
   </ul>
 </section>
+
+<script>
+(function () {
+  document.querySelectorAll("[data-qr-btn]").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      var kind = btn.getAttribute("data-qr-btn");
+      var img = document.getElementById("qr-" + kind);
+      var tip = document.getElementById("qr-" + kind + "-tip");
+      if (!img) return;
+
+      if (img.src) {
+        img.classList.add("hidden");
+        img.removeAttribute("src");
+        btn.textContent = kind === "wechat" ? "点开微信收款码" : "点开支付宝收款码";
+        if (tip) tip.textContent = "为避免收款码长期公开，点击后才显示，可随时收起。";
+        return;
+      }
+
+      btn.disabled = true;
+      btn.textContent = "加载中…";
+      fetch("/api/tip/qr/" + kind, { credentials: "same-origin" })
+        .then(function (r) {
+          if (!r.ok) throw new Error("fail");
+          return r.blob();
+        })
+        .then(function (blob) {
+          img.src = URL.createObjectURL(blob);
+          img.classList.remove("hidden");
+          btn.disabled = false;
+          btn.textContent = "收起收款码";
+          if (tip) tip.textContent = "在自己的微信或支付宝里扫码付款，金额随意。";
+        })
+        .catch(function () {
+          btn.disabled = false;
+          btn.textContent = kind === "wechat" ? "点开微信收款码" : "点开支付宝收款码";
+          if (tip) tip.textContent = "收款码加载失败，请刷新页面重试。";
+        });
+    });
+  });
+})();
+</script>
 {% endblock %}

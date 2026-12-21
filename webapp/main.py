@@ -217,18 +217,25 @@ def _render_markdown(text: str) -> str:
     return md.markdown(html.escape(text or "", quote=False), extensions=["extra", "sane_lists"])
 
 
+def _qr_file(value: str = "") -> Path | None:
+    """收款码本地文件路径；配的是外链则返回 None。"""
+    qr = (value or "").strip()
+    if not qr or qr.startswith("http://") or qr.startswith("https://"):
+        return None
+    path = Path(qr)
+    if not path.is_absolute():
+        path = ROOT_DIR / qr
+    return path if path.is_file() else None
+
+
 def _qr_url(value: str = "") -> str:
     qr = (value or "").strip()
     if not qr:
         return ""
     if qr.startswith("http://") or qr.startswith("https://"):
         return qr
-    path = Path(qr)
-    if not path.is_absolute():
-        path = ROOT_DIR / qr
-    if path.is_file():
-        return f"/static/assets/{quote(path.name)}"
-    return ""
+    path = _qr_file(qr)
+    return f"/static/assets/{quote(path.name)}" if path else ""
 
 
 def _title_of(record: dict) -> str:
@@ -1329,8 +1336,32 @@ def tip_page(request: Request):
         "",
         "tip.html",
         {
-            "alipay_qr_url": _qr_url(settings.alipay_qr),
-            "wechat_qr_url": _qr_url(settings.wechat_qr),
+            # 收款码只给「有没有」，图片地址不写进 HTML，点击后才按需取
+            "has_wechat_qr": bool(settings.wechat_qr),
+            "has_alipay_qr": bool(settings.alipay_qr),
+        },
+    )
+
+
+@app.get("/api/tip/qr/{channel}")
+def api_tip_qr(channel: str):
+    """点击后才返回收款码图片，避免收款码长期暴露在页面源码里。"""
+    if channel not in ("wechat", "alipay"):
+        raise HTTPException(status_code=404, detail="收款码不存在")
+    value = settings.wechat_qr if channel == "wechat" else settings.alipay_qr
+    path = _qr_file(value)
+    if path is None and (value or "").startswith("http"):
+        return RedirectResponse(value, status_code=302)
+    if path is None:
+        raise HTTPException(status_code=404, detail="收款码不存在")
+    media = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp"}
+    store.record_tip_view("reveal_" + channel)
+    return Response(
+        content=path.read_bytes(),
+        media_type=media.get(path.suffix.lower(), "image/png"),
+        headers={
+            "Cache-Control": "no-store, no-cache, must-revalidate",
+            "X-Robots-Tag": "noindex, nofollow",
         },
     )
 
@@ -1341,13 +1372,13 @@ def admin_page(request: Request, ok: str = "", err: str = ""):
     authed = _admin_authed(request)
     orders: list[dict] = []
     summary = {"pending": 0, "paid": 0, "pending_amount": 0, "paid_amount": 0}
-    tips = {"total": 0, "today": 0}
+    tips = {"total": 0, "today": 0, "reveal": 0}
     if authed:
         orders, summary = _orders_snapshot()
         try:
             tips = store.tip_stats()
         except Exception:
-            tips = {"total": 0, "today": 0}
+            tips = {"total": 0, "today": 0, "reveal": 0}
     return templates.TemplateResponse(
         request,
         "admin.html",

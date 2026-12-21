@@ -1622,6 +1622,7 @@ select {
 .pay-grid { display: grid; grid-template-columns: .88fr 1.12fr; gap: 20px; align-items: start; }
 
 .qr-card { text-align: center; }
+.qr-card .qr-reveal { margin: 6px auto 10px; }
 .qr-img {
   display: block;
   width: 204px;
